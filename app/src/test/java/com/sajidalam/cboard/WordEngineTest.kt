@@ -36,4 +36,15 @@ class WordEngineTest {
         val glide = engine.decodeGlide("hheerrllooo")
         assertEquals("hello", glide)
     }
+
+    @Test
+    fun autocorrectAndDictionarySync() {
+        val engine = WordEngine()
+        assertEquals("hello", engine.autoCorrectCandidate("helo"))
+        assertEquals("Hello", engine.autoCorrectCandidate("Helo"))
+        engine.syncDictionary(mapOf("coloroslab" to 5))
+        assertEquals("coloroslab", engine.suggest("colorosl").first())
+        engine.clearUserDictionary()
+        assertTrue(engine.suggest("colorosl").none { it.equals("coloroslab", ignoreCase = true) })
+    }
 }

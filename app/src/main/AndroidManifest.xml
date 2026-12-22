@@ -2,8 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Zero-Network Privacy Guarantee: CBoard intentionally requests NO INTERNET permission. -->
-    <!-- Only optional haptic feedback vibration is requested. -->
+    <!-- Offline-first core: CBoard intentionally declares NO INTERNET permission. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
@@ -18,10 +17,10 @@
         android:theme="@style/Theme.CBoard"
         tools:targetApi="35">
 
-        <!-- Main Companion App: Setup, Themes, Unlimited Clipboard Studio, Calculator, Settings, About -->
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -29,7 +28,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Dedicated Full-Screen Clipboard Editor & History Activity -->
         <activity
             android:name=".ui.ClipboardActivity"
             android:exported="false"
@@ -37,10 +35,24 @@
             android:parentActivityName=".ui.MainActivity"
             android:windowSoftInputMode="adjustResize" />
 
-        <!-- CBoard Input Method Service -->
+        <activity
+            android:name=".ui.ThemeEditorActivity"
+            android:exported="false"
+            android:label="Custom Theme Studio"
+            android:parentActivityName=".ui.MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.SubSettingsActivity"
+            android:exported="false"
+            android:label="Settings"
+            android:parentActivityName=".ui.MainActivity"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- directBootAware="false" prevents CE SharedPreferences/SQLite crashes on locked boot. -->
         <service
             android:name=".ime.CBoardService"
-            android:directBootAware="true"
+            android:directBootAware="false"
             android:exported="true"
             android:label="@string/ime_name"
             android:permission="android.permission.BIND_INPUT_METHOD">

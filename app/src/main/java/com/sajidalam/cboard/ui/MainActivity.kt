@@ -5,17 +5,16 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -23,35 +22,68 @@ import com.sajidalam.cboard.BuildConfig
 import com.sajidalam.cboard.CBoardApp
 import com.sajidalam.cboard.R
 import com.sajidalam.cboard.data.ClipboardDatabase
+import com.sajidalam.cboard.data.ClipboardRetentionPolicy
 import com.sajidalam.cboard.data.PrefsManager
+import com.sajidalam.cboard.ime.ColorOsKeyboardView
+import com.sajidalam.cboard.ime.KeyboardLayouts
 import com.sajidalam.cboard.theme.CBoardTheme
 
 /**
- * CBoard Companion App — ColorOS 17 Luminous Glass Settings, Setup, Themes,
- * Privacy Controls, Live Test Sandbox, and @thesajidalam Attribution.
+ * Native 4-tab CBoard companion application:
+ * Home · Themes · Clipboard · Settings
+ *
+ * Uses live Android InputMethodManager/Settings.Secure state checks (never simulated)
+ * and embeds the real ColorOsKeyboardView renderer for interactive previewing.
  */
 class MainActivity : AppCompatActivity() {
 
+    private enum class Tab { HOME, THEMES, CLIPBOARD, SETTINGS }
+
     private lateinit var prefs: PrefsManager
-    private lateinit var clipboardDb: ClipboardDatabase
-    private lateinit var rootScroll: ScrollView
-    private lateinit var content: LinearLayout
-    private var theme: CBoardTheme = CBoardTheme.ALL.first()
-    private val density by lazy { resources.displayMetrics.density }
+    private lateinit var db: ClipboardDatabase
+    private lateinit var rootFrame: LinearLayout
+    private lateinit var bodyScroll: ScrollView
+    private lateinit var bodyContainer: LinearLayout
+    private lateinit var bottomNav: LinearLayout
+
+    private var activeTab: Tab = Tab.HOME
+    private var theme: CBoardTheme = CBoardTheme.PRESETS.first()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as CBoardApp
         prefs = app.prefs
-        clipboardDb = app.clipboardDb
+        db = app.clipboardDb
 
-        rootScroll = ScrollView(this)
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(20), dp(16), dp(32))
+        rootFrame = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        bodyScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        rootScroll.addView(content)
-        setContentView(rootScroll)
+        bodyContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = UiComponents.dp(context, 16)
+            setPadding(p, UiComponents.dp(context, 18), p, UiComponents.dp(context, 24))
+        }
+        bodyScroll.addView(bodyContainer)
+
+        bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                UiComponents.dp(context, 8),
+                UiComponents.dp(context, 8),
+                UiComponents.dp(context, 8),
+                UiComponents.dp(context, 10)
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiComponents.dp(context, 66)
+            )
+        }
+
+        rootFrame.addView(bodyScroll)
+        rootFrame.addView(bottomNav)
+        setContentView(rootFrame)
     }
 
     override fun onResume() {
@@ -60,501 +92,591 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        theme = CBoardTheme.byId(prefs.themeId)
-        window.statusBarColor = theme.bgBottom
-        window.navigationBarColor = theme.bgBottom
-        rootScroll.setBackgroundColor(theme.bgBottom)
-        content.removeAllViews()
+        theme = CBoardTheme.active(prefs)
+        UiComponents.applySystemBars(this, theme)
+        rootFrame.setBackgroundColor(theme.appSurface)
+        bodyScroll.setBackgroundColor(theme.appSurface)
+        bodyContainer.removeAllViews()
 
-        // Hero Header
-        content.addView(buildHeroCard())
-        content.addView(sectionSpacer())
-
-        // Setup & Live Test Field
-        content.addView(sectionTitle("QUICK SETUP & TEST"))
-        content.addView(buildSetupCard())
-        content.addView(sectionSpacer())
-
-        // ColorOS 17 Themes
-        content.addView(sectionTitle("COLOROS 17 LUMINOUS THEMES"))
-        content.addView(buildThemePickerCard())
-        content.addView(sectionSpacer())
-
-        // Unlimited Clipboard Studio Card
-        content.addView(sectionTitle("UNLIMITED CLIPBOARD & RETENTION"))
-        content.addView(buildClipboardCard())
-        content.addView(sectionSpacer())
-
-        // Typing & Visual Settings
-        content.addView(sectionTitle("TYPING, GESTURES & VISUALS"))
-        content.addView(buildTypingSettingsCard())
-        content.addView(sectionSpacer())
-
-        // Author & Links (@thesajidalam)
-        content.addView(sectionTitle("CREATED BY"))
-        content.addView(buildAuthorCard())
-    }
-
-    private fun buildHeroCard(): View {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(theme.stripBg, theme.keyTop)
-            ).apply {
-                cornerRadius = 22f * density
-                setStroke((1.2f * density).toInt(), theme.accent)
-            }
-            addView(TextView(context).apply {
-                text = "CBoard"
-                textSize = 30f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                setTextColor(theme.textPrimary)
-            })
-            addView(TextView(context).apply {
-                text = "ColorOS 17 Luminous Glass Keyboard  ·  v${BuildConfig.VERSION_NAME}"
-                textSize = 13f
-                setTextColor(theme.accent)
-                setPadding(0, dp(2), 0, dp(10))
-            })
-            addView(TextView(context).apply {
-                text = "Zero internet permission · Built-in safe Calculator · Unlimited encrypted Clipboard with Edit & 1–7 day selective clear."
-                textSize = 12.5f
-                setTextColor(theme.textSecondary)
-                setLineSpacing(2f * density, 1.0f)
-            })
+        when (activeTab) {
+            Tab.HOME -> renderHome()
+            Tab.THEMES -> renderThemes()
+            Tab.CLIPBOARD -> renderClipboardTab()
+            Tab.SETTINGS -> renderSettingsTab()
         }
+        renderBottomNav()
     }
 
-    private fun buildSetupCard(): View {
+    // --- TAB 1: HOME ---
+
+    private fun renderHome() {
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        val isEnabled = imm.enabledInputMethodList.any { it.packageName == packageName }
-        val currentDefault = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        val isEnabled = try {
+            imm.enabledInputMethodList.any { it.packageName == packageName }
+        } catch (_: Throwable) {
+            false
+        }
+        val currentDefault = try {
+            Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD) ?: ""
+        } catch (_: Throwable) {
+            ""
+        }
         val isSelected = currentDefault.startsWith(packageName)
 
-        return glassCard().apply {
-            addView(statusLine("1. Enable CBoard in System Settings", isEnabled))
-            addView(actionButton(if (isEnabled) "Enabled ✓  (Open Settings)" else "Enable CBoard", !isEnabled) {
-                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-            })
-            addView(space(10))
-            addView(statusLine("2. Switch Default Keyboard to CBoard", isSelected))
-            addView(actionButton(if (isSelected) "Active Keyboard ✓  (Switch)" else "Select CBoard", isEnabled && !isSelected) {
-                imm.showInputMethodPicker()
-            })
-            addView(space(12))
-            addView(TextView(context).apply {
-                text = "Live Test Sandbox (try typing 250*18 or glide typing!):"
-                textSize = 12f
-                setTextColor(theme.textSecondary)
-                setPadding(0, 0, 0, dp(6))
-            })
-            addView(EditText(context).apply {
-                hint = "Tap here to test CBoard…"
-                setTextColor(theme.textPrimary)
-                setHintTextColor(theme.textSecondary)
-                textSize = 14f
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = roundedBox(theme.bgBottom, theme.chipBorder, 12f)
-            })
-        }
-    }
-
-    private fun buildThemePickerCard(): View {
-        return glassCard().apply {
-            CBoardTheme.ALL.forEach { t ->
-                val selected = t.id == prefs.themeId
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    background = roundedBox(
-                        fill = if (selected) theme.chipBg else theme.bgBottom,
-                        stroke = if (selected) t.accent else theme.chipBorder,
-                        radiusDp = 14f
-                    )
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(8) }
-                    setOnClickListener {
-                        prefs.themeId = t.id
-                        render()
-                        Toast.makeText(context, "Theme applied: ${t.name}", Toast.LENGTH_SHORT).show()
-                    }
+        // Hero brand card
+        bodyContainer.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(UiComponents.dp(context, 18), UiComponents.dp(context, 18), UiComponents.dp(context, 18), UiComponents.dp(context, 18))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(theme.stripBg, theme.appCard)
+            ).apply {
+                cornerRadius = 22f * resources.displayMetrics.density
+                setStroke((1.0f * resources.displayMetrics.density).toInt().coerceAtLeast(1), theme.appCardBorder)
+            }
+            addView(FrameLayout(context).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(theme.enterStart, theme.enterEnd)
+                ).apply { cornerRadius = 16f * resources.displayMetrics.density }
+                layoutParams = LinearLayout.LayoutParams(UiComponents.dp(context, 52), UiComponents.dp(context, 52)).apply {
+                    marginEnd = UiComponents.dp(context, 14)
                 }
-                val swatch = View(context).apply {
-                    background = GradientDrawable(
-                        GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(t.enterStart, t.enterEnd)
-                    ).apply {
-                        cornerRadius = 10f * density
-                        setStroke((1f * density).toInt(), t.keyBorder)
-                    }
-                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) }
-                }
-                val textCol = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                textCol.addView(TextView(context).apply {
-                    text = t.name
-                    textSize = 14f
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                addView(TextView(context).apply {
+                    text = "C"
+                    textSize = 26f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(theme.enterText)
+                    gravity = Gravity.CENTER
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(context).apply {
+                    text = "CBoard"
+                    textSize = 24f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
                     setTextColor(theme.textPrimary)
                 })
-                textCol.addView(TextView(context).apply {
-                    text = t.subtitle
+                addView(TextView(context).apply {
+                    text = "ColorOS Keyboard · v${BuildConfig.VERSION_NAME}"
+                    textSize = 12.5f
+                    setTextColor(theme.accent)
+                })
+                addView(TextView(context).apply {
+                    text = "Theme: ${theme.name}"
                     textSize = 11.5f
                     setTextColor(theme.textSecondary)
+                    setPadding(0, UiComponents.dp(context, 2), 0, 0)
                 })
-                row.addView(swatch)
-                row.addView(textCol)
-                row.addView(TextView(context).apply {
-                    text = if (selected) "Active ✓" else "Use"
-                    textSize = 12f
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    setTextColor(if (selected) t.accent else theme.textSecondary)
+            })
+        })
+
+        bodyContainer.addView(UiComponents.space(this, 14))
+
+        // Real System Activation Status & Quick Setup Card
+        val setupCard = UiComponents.glassCard(this, theme)
+        setupCard.addView(statusRow("System Input Method", if (isEnabled) "Enabled" else "Not enabled", isEnabled))
+        setupCard.addView(UiComponents.space(this, 6))
+        setupCard.addView(statusRow("Default Keyboard", if (isSelected) "Active" else "Not selected", isSelected))
+        setupCard.addView(UiComponents.space(this, 12))
+
+        when {
+            !isEnabled -> setupCard.addView(UiComponents.primaryButton(this, theme, "Enable CBoard in Settings") {
+                try {
+                    startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                } catch (_: Throwable) {
+                    Toast.makeText(this, "Open System Settings → Languages & Input", Toast.LENGTH_LONG).show()
+                }
+            })
+            !isSelected -> setupCard.addView(UiComponents.primaryButton(this, theme, "Select CBoard as Default") {
+                try {
+                    imm.showInputMethodPicker()
+                } catch (_: Throwable) {
+                    Toast.makeText(this, "Switch keyboard from navigation bar", Toast.LENGTH_SHORT).show()
+                }
+            })
+            else -> setupCard.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(UiComponents.secondaryButton(context, theme, "Switch Keyboard") {
+                    try { imm.showInputMethodPicker() } catch (_: Throwable) {}
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = UiComponents.dp(context, 8)
+                    }
                 })
-                addView(row)
-            }
+                addView(UiComponents.primaryButton(context, theme, "Customize Theme") {
+                    activeTab = Tab.THEMES; render()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+            })
         }
+        bodyContainer.addView(setupCard)
+
+        bodyContainer.addView(UiComponents.space(this, 14))
+
+        // Real Interactive Keyboard Preview
+        bodyContainer.addView(UiComponents.sectionLabel(this, theme, "Live Keyboard Preview"))
+        val previewCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiComponents.roundedBg(context, theme.appCard, theme.appCardBorder, 18f)
+            clipToOutline = true
+        }
+        val previewView = ColorOsKeyboardView(this)
+        val previewRows = KeyboardLayouts.buildRows(
+            mode = KeyboardLayouts.Mode.ALPHA,
+            layoutType = prefs.layoutType,
+            showNumberRow = prefs.showNumberRow,
+            showGlobeKey = prefs.enabledLanguages.size > 1,
+            spaceLabel = "CBoard · ${theme.name}",
+            enterAction = EditorInfo.IME_ACTION_SEND
+        )
+        previewView.applyConfig(
+            theme = theme,
+            rows = previewRows,
+            shiftState = 1,
+            showBorders = prefs.showKeyBorders,
+            showPopups = false,
+            heightScalePercent = 94,
+            previewOnly = true
+        )
+        previewCard.addView(previewView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        bodyContainer.addView(previewCard)
+
+        bodyContainer.addView(UiComponents.space(this, 10))
+        bodyContainer.addView(EditText(this).apply {
+            hint = "Tap here to test CBoard keyboard (try 250*18)…"
+            setTextColor(theme.textPrimary)
+            setHintTextColor(theme.textSecondary)
+            textSize = 14f
+            val p = UiComponents.dp(context, 13)
+            setPadding(p, UiComponents.dp(context, 11), p, UiComponents.dp(context, 11))
+            background = UiComponents.roundedBg(context, theme.appCard, theme.appCardBorder, 13f)
+        })
+
+        bodyContainer.addView(UiComponents.space(this, 14))
+
+        // Feature Shortcuts Grid
+        bodyContainer.addView(UiComponents.sectionLabel(this, theme, "Shortcuts"))
+        val shortcuts = listOf(
+            Triple(R.drawable.ic_clipboard, "Clipboard", "${db.totalCount()} saved") to {
+                startActivity(Intent(this, ClipboardActivity::class.java))
+            },
+            Triple(R.drawable.ic_palette, "Themes", "7 styles") to {
+                activeTab = Tab.THEMES; render()
+            },
+            Triple(R.drawable.ic_calculator, "Calculator", "History & prefs") to {
+                SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_CALCULATOR)
+            },
+            Triple(R.drawable.ic_shield, "Privacy", "Zero network") to {
+                SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_PRIVACY)
+            }
+        )
+        shortcuts.chunked(2).forEach { pair ->
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = UiComponents.dp(context, 8)
+                }
+            }
+            pair.forEachIndexed { idx, (info, action) ->
+                val (iconRes, title, sub) = info
+                r.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    val p = UiComponents.dp(context, 13)
+                    setPadding(p, p, p, p)
+                    background = UiComponents.roundedBg(context, theme.appCard, theme.appCardBorder, 15f)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = if (idx == 0) UiComponents.dp(context, 8) else 0
+                    }
+                    setOnClickListener { action() }
+                    addView(UiComponents.icon(context, iconRes, theme.accent, 22))
+                    addView(LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            marginStart = UiComponents.dp(context, 10)
+                        }
+                        addView(TextView(context).apply {
+                            text = title
+                            textSize = 13.5f
+                            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                            setTextColor(theme.textPrimary)
+                        })
+                        addView(TextView(context).apply {
+                            text = sub
+                            textSize = 11f
+                            setTextColor(theme.textSecondary)
+                        })
+                    })
+                })
+            }
+            bodyContainer.addView(r)
+        }
+
+        // Offline Privacy Badge Card
+        bodyContainer.addView(UiComponents.space(this, 6))
+        bodyContainer.addView(UiComponents.glassCard(this, theme, padDp = 13).apply {
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(UiComponents.icon(context, R.drawable.ic_shield, Color.parseColor("#10B981"), 20))
+                addView(TextView(context).apply {
+                    text = "Offline-first core · No INTERNET permission · AES-256-GCM local clipboard"
+                    textSize = 11.8f
+                    setTextColor(theme.textSecondary)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = UiComponents.dp(context, 10)
+                    }
+                })
+            })
+        })
     }
 
-    private fun buildClipboardCard(): View {
-        val total = clipboardDb.totalCount()
-        val pinned = clipboardDb.pinnedCount()
-        return glassCard().apply {
+    private fun statusRow(label: String, value: String, ok: Boolean): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val dotCol = if (ok) Color.parseColor("#10B981") else Color.parseColor("#F59E0B")
+            addView(View(context).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(dotCol)
+                }
+                layoutParams = LinearLayout.LayoutParams(UiComponents.dp(context, 9), UiComponents.dp(context, 9)).apply {
+                    marginEnd = UiComponents.dp(context, 10)
+                }
+            })
             addView(TextView(context).apply {
-                text = "Saved clips: $total  ·  Pinned: $pinned  ·  Limit: Unlimited"
-                textSize = 13f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(theme.accent)
-                setPadding(0, 0, 0, dp(8))
+                text = label
+                textSize = 13.5f
+                setTextColor(theme.textPrimary)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
-            addView(actionButton("Open Unlimited Clipboard Studio", true) {
-                startActivity(Intent(context, ClipboardActivity::class.java))
+            addView(TextView(context).apply {
+                text = value
+                textSize = 12f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(dotCol)
             })
-            addView(space(10))
-            addView(switchRow("Capture Clipboard History", "Paused automatically in passwords & Incognito", prefs.clipboardCaptureEnabled) {
-                prefs.clipboardCaptureEnabled = it
-            })
-            addView(switchRow("AES-256-GCM Encryption at Rest", "Hardware-backed Android Keystore protection", prefs.encryptClipboard) {
-                prefs.encryptClipboard = it
-            })
-            addView(switchRow("Protect Pinned Clips on Clear", "Pinned items survive 1–7 day cleanup", prefs.protectPinnedOnClear) {
-                prefs.protectPinnedOnClear = it
-            })
-            addView(switchRow("Auto-Clean Old Clips on Launch", "Optional — off keeps history unlimited forever", prefs.autoCleanEnabled) {
-                prefs.autoCleanEnabled = it
-                render()
-            })
+        }
 
-            if (prefs.autoCleanEnabled) {
-                addView(TextView(context).apply {
-                    text = "Auto-clean window: older than ${prefs.autoCleanDays} day(s)"
+    // --- TAB 2: THEMES ---
+
+    private fun renderThemes() {
+        bodyContainer.addView(TextView(this).apply {
+            text = "Themes"
+            textSize = 24f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(theme.textPrimary)
+        })
+        bodyContainer.addView(TextView(this).apply {
+            text = "7 crafted visual styles with live previews"
+            textSize = 12.5f
+            setTextColor(theme.textSecondary)
+            setPadding(0, UiComponents.dp(context, 2), 0, UiComponents.dp(context, 14))
+        })
+
+        CBoardTheme.all(prefs).forEach { t ->
+            val selected = t.id == prefs.themeId
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                val p = UiComponents.dp(context, 13)
+                setPadding(p, p, p, p)
+                background = UiComponents.roundedBg(
+                    context,
+                    theme.appCard,
+                    if (selected) t.accent else theme.appCardBorder,
+                    18f,
+                    if (selected) 1.6f else 0.85f
+                )
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = UiComponents.dp(context, 10)
+                }
+                setOnClickListener {
+                    prefs.themeId = t.id
+                    render()
+                    Toast.makeText(context, "Applied ${t.name}", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            // Live mini keyboard thumbnail strip
+            val miniBar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(UiComponents.dp(context, 8), UiComponents.dp(context, 10), UiComponents.dp(context, 8), UiComponents.dp(context, 10))
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(t.bgTop, t.bgBottom)
+                ).apply {
+                    cornerRadius = 12f * resources.displayMetrics.density
+                    setStroke(1, t.stripBorder)
+                }
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = UiComponents.dp(context, 10)
+                }
+            }
+            listOf("Q", "W", "E", "R", "T", "Y").forEach { letter ->
+                miniBar.addView(TextView(this).apply {
+                    text = letter
                     textSize = 12f
-                    setTextColor(theme.textSecondary)
-                    setPadding(0, dp(6), 0, dp(4))
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    gravity = Gravity.CENTER
+                    setTextColor(t.textPrimary)
+                    background = UiComponents.roundedBg(context, t.keyTop, t.keyBorder, t.keyRadiusDp.coerceAtMost(9f))
+                    layoutParams = LinearLayout.LayoutParams(0, UiComponents.dp(context, 30), 1f).apply {
+                        marginEnd = UiComponents.dp(context, 4)
+                    }
                 })
-                val dayRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-                for (d in 1..7) {
-                    val active = prefs.autoCleanDays == d
-                    dayRow.addView(TextView(context).apply {
-                        text = "${d}d"
-                        textSize = 12f
-                        gravity = Gravity.CENTER
-                        setTextColor(if (active) theme.enterText else theme.textPrimary)
-                        background = roundedBox(
-                            if (active) theme.accent else theme.bgBottom,
-                            if (active) theme.accent else theme.chipBorder,
-                            10f
-                        )
-                        setPadding(0, dp(6), 0, dp(6))
-                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            marginEnd = if (d < 7) dp(4) else 0
-                        }
-                        setOnClickListener {
-                            prefs.autoCleanDays = d
-                            render()
+            }
+            miniBar.addView(View(this).apply {
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(t.enterStart, t.enterEnd)
+                ).apply { cornerRadius = t.keyRadiusDp.coerceAtMost(9f) * resources.displayMetrics.density }
+                layoutParams = LinearLayout.LayoutParams(0, UiComponents.dp(context, 30), 1.35f)
+            })
+            card.addView(miniBar)
+
+            val meta = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(TextView(context).apply {
+                        text = t.name
+                        textSize = 14.5f
+                        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                        setTextColor(theme.textPrimary)
+                    })
+                    addView(TextView(context).apply {
+                        text = t.subtitle
+                        textSize = 11.5f
+                        setTextColor(theme.textSecondary)
+                    })
+                })
+                if (t.id == CBoardTheme.ID_CUSTOM) {
+                    addView(UiComponents.secondaryButton(context, theme, "Edit") {
+                        startActivity(Intent(this@MainActivity, ThemeEditorActivity::class.java))
+                    }.apply {
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            marginEnd = UiComponents.dp(context, 6)
                         }
                     })
                 }
-                addView(dayRow)
-            }
-        }
-    }
-
-    private fun buildTypingSettingsCard(): View {
-        return glassCard().apply {
-            addView(switchRow("Dedicated Number Row", "Show 1–0 row above QWERTY", prefs.showNumberRow) {
-                prefs.showNumberRow = it
-            })
-            addView(switchRow("Luminous Key Borders", "Crisp glass outlines around each keycap", prefs.showKeyBorders) {
-                prefs.showKeyBorders = it
-            })
-            addView(switchRow("Inline Calculator Chip", "Live '= result' pill when typing math", prefs.inlineCalcChip) {
-                prefs.inlineCalcChip = it
-            })
-            addView(switchRow("Glide / Gesture Typing", "Glowing aqua ribbon trail across keys", prefs.glideTypingEnabled) {
-                prefs.glideTypingEnabled = it
-            })
-            addView(switchRow("Spacebar Cursor Trackpad", "Drag on spacebar to move cursor", prefs.spacebarCursorEnabled) {
-                prefs.spacebarCursorEnabled = it
-            })
-            addView(switchRow("Auto-Capitalization", "Capitalize start of sentences", prefs.autoCapsEnabled) {
-                prefs.autoCapsEnabled = it
-            })
-            addView(switchRow("Double-Space Period", "Insert period on double tap of space", prefs.doubleSpacePeriod) {
-                prefs.doubleSpacePeriod = it
-            })
-            addView(switchRow("Haptic Feedback", "Crisp tactile vibration per keypress", prefs.hapticsEnabled) {
-                prefs.hapticsEnabled = it
-            })
-            addView(switchRow("Keypress Sound", "Subtle audio click on tap", prefs.soundEnabled) {
-                prefs.soundEnabled = it
-            })
-
-            // Keyboard height slider (80%..130%)
-            val heightLabel = TextView(context).apply {
-                text = "Keyboard Height: ${prefs.keyboardHeightPercent}%"
-                textSize = 13f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(theme.textPrimary)
-                setPadding(0, dp(10), 0, dp(4))
-            }
-            val heightSlider = SeekBar(context).apply {
-                max = 50
-                progress = prefs.keyboardHeightPercent - 80
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {
-                        val pct = 80 + value
-                        prefs.keyboardHeightPercent = pct
-                        heightLabel.text = "Keyboard Height: $pct%"
-                    }
-                    override fun onStartTrackingTouch(sb: SeekBar?) {}
-                    override fun onStopTrackingTouch(sb: SeekBar?) {}
-                })
-            }
-            addView(heightLabel)
-            addView(heightSlider)
-
-            // Layout selector (QWERTY / AZERTY / QWERTZ)
-            addView(TextView(context).apply {
-                text = "Key Layout"
-                textSize = 13f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setTextColor(theme.textPrimary)
-                setPadding(0, dp(10), 0, dp(6))
-            })
-            val layoutRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            listOf("qwerty" to "QWERTY", "azerty" to "AZERTY", "qwertz" to "QWERTZ").forEach { (id, label) ->
-                val active = prefs.layoutType == id
-                layoutRow.addView(TextView(context).apply {
-                    text = label
+                addView(TextView(context).apply {
+                    text = if (selected) "Active" else "Apply"
                     textSize = 12f
-                    gravity = Gravity.CENTER
-                    setTextColor(if (active) theme.enterText else theme.textPrimary)
-                    background = roundedBox(
-                        if (active) theme.accent else theme.bgBottom,
-                        if (active) theme.accent else theme.chipBorder,
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(if (selected) t.enterText else theme.accent)
+                    setPadding(UiComponents.dp(context, 12), UiComponents.dp(context, 6), UiComponents.dp(context, 12), UiComponents.dp(context, 6))
+                    background = UiComponents.roundedBg(
+                        context,
+                        if (selected) t.accent else Color.TRANSPARENT,
+                        if (selected) t.accent else theme.chipBorder,
                         10f
                     )
-                    setPadding(0, dp(8), 0, dp(8))
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = dp(6)
-                    }
-                    setOnClickListener {
-                        prefs.layoutType = id
-                        render()
-                    }
                 })
             }
-            addView(layoutRow)
+            card.addView(meta)
+            bodyContainer.addView(card)
         }
     }
 
-    private fun buildAuthorCard(): View {
-        val githubUrl = getString(R.string.github_url)
-        val repoUrl = getString(R.string.repo_url)
-        val releasesUrl = getString(R.string.releases_url)
+    // --- TAB 3: CLIPBOARD ---
 
-        return glassCard().apply {
-            addView(TextView(context).apply {
-                text = "Made by ${getString(R.string.author_handle)}"
-                textSize = 15.5f
-                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                setTextColor(theme.textPrimary)
-            })
-            addView(TextView(context).apply {
-                text = "Open ColorOS Keyboard. Privacy-first, offline, zero tracking, zero ads."
-                textSize = 12f
-                setTextColor(theme.textSecondary)
-                setPadding(0, dp(2), 0, dp(8))
-            })
+    private fun renderClipboardTab() {
+        val total = db.totalCount()
+        val pinned = db.pinnedCount()
+        val kb = db.approxStorageBytes() / 1024.0
 
-            // Visible clickable developer GitHub URL row
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(9), dp(12), dp(9))
-                background = roundedBox(theme.bgBottom, theme.accent, 12f)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(8) }
-                setOnClickListener { openUrl(githubUrl) }
+        bodyContainer.addView(TextView(this).apply {
+            text = "Clipboard"
+            textSize = 24f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(theme.textPrimary)
+        })
+        bodyContainer.addView(TextView(this).apply {
+            text = "Unlimited encrypted history stored locally"
+            textSize = 12.5f
+            setTextColor(theme.textSecondary)
+            setPadding(0, UiComponents.dp(context, 2), 0, UiComponents.dp(context, 14))
+        })
 
+        // Stats row
+        val stats = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = UiComponents.dp(context, 12)
+            }
+        }
+        listOf("Saved" to "$total", "Pinned" to "$pinned", "Local" to String.format("%.1fK", kb)).forEachIndexed { i, (l, v) ->
+            stats.addView(UiComponents.glassCard(this, theme, padDp = 12).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = if (i < 2) UiComponents.dp(context, 8) else 0
+                }
                 addView(TextView(context).apply {
-                    text = "Developer GitHub"
-                    textSize = 11f
+                    text = v
+                    textSize = 19f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                    setTextColor(theme.accent)
+                    gravity = Gravity.CENTER
+                })
+                addView(TextView(context).apply {
+                    text = l
+                    textSize = 11.5f
+                    setTextColor(theme.textSecondary)
+                    gravity = Gravity.CENTER
+                })
+            })
+        }
+        bodyContainer.addView(stats)
+
+        bodyContainer.addView(UiComponents.primaryButton(this, theme, "Open Full Clipboard Studio") {
+            startActivity(Intent(this, ClipboardActivity::class.java))
+        })
+        bodyContainer.addView(UiComponents.space(this, 10))
+        bodyContainer.addView(UiComponents.secondaryButton(this, theme, "Retention: ${ClipboardRetentionPolicy.labelForRetention(prefs.retentionDays)}") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_CLIPBOARD)
+        })
+
+        bodyContainer.addView(UiComponents.space(this, 16))
+        bodyContainer.addView(UiComponents.sectionLabel(this, theme, "Recent Clips"))
+        val recent = db.getRecent(6)
+        if (recent.isEmpty()) {
+            bodyContainer.addView(UiComponents.glassCard(this, theme).apply {
+                addView(TextView(context).apply {
+                    text = "No clips yet. Copy any text to see it appear here automatically."
+                    textSize = 13f
                     setTextColor(theme.textSecondary)
                 })
+            })
+        } else {
+            recent.forEach { item ->
+                bodyContainer.addView(UiComponents.glassCard(this, theme, padDp = 12).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = UiComponents.dp(context, 8)
+                    }
+                    setOnClickListener {
+                        startActivity(Intent(this@MainActivity, ClipboardActivity::class.java).apply {
+                            putExtra(ClipboardActivity.EXTRA_EDIT_CLIP_ID, item.id)
+                        })
+                    }
+                    addView(TextView(context).apply {
+                        text = item.content
+                        textSize = 13.5f
+                        setTextColor(theme.textPrimary)
+                        maxLines = 2
+                    })
+                    addView(TextView(context).apply {
+                        val p = if (item.pinned) "Pinned · " else ""
+                        text = "$p${ClipboardRetentionPolicy.formatRelativeAge(item.createdAt)} · Tap to edit"
+                        textSize = 11f
+                        setTextColor(theme.textSecondary)
+                        setPadding(0, UiComponents.dp(context, 4), 0, 0)
+                    })
+                })
+            }
+        }
+    }
+
+    // --- TAB 4: SETTINGS ---
+
+    private fun renderSettingsTab() {
+        bodyContainer.addView(TextView(this).apply {
+            text = "Settings"
+            textSize = 24f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(theme.textPrimary)
+        })
+        bodyContainer.addView(UiComponents.space(this, 12))
+
+        val group1 = UiComponents.glassCard(this, theme, padDp = 12)
+        group1.addView(UiComponents.navRow(this, theme, R.drawable.ic_palette, "Appearance", "Themes, borders, animations, height & size") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_APPEARANCE)
+        })
+        group1.addView(UiComponents.divider(this, theme))
+        group1.addView(UiComponents.navRow(this, theme, R.drawable.ic_keyboard, "Typing", "Auto-correct, suggestions, swipe, haptics & sound") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_TYPING)
+        })
+        group1.addView(UiComponents.divider(this, theme))
+        group1.addView(UiComponents.navRow(this, theme, R.drawable.ic_clipboard, "Clipboard", "Retention, encryption, pinned items & storage") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_CLIPBOARD)
+        })
+        group1.addView(UiComponents.divider(this, theme))
+        group1.addView(UiComponents.navRow(this, theme, R.drawable.ic_globe, "Languages", "Layouts (QWERTY/AZERTY/QWERTZ) & switching") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_LANGUAGES)
+        })
+        group1.addView(UiComponents.divider(this, theme))
+        group1.addView(UiComponents.navRow(this, theme, R.drawable.ic_calculator, "Calculator", "Inline math chip & saved history") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_CALCULATOR)
+        })
+        bodyContainer.addView(group1)
+
+        bodyContainer.addView(UiComponents.space(this, 12))
+
+        val group2 = UiComponents.glassCard(this, theme, padDp = 12)
+        group2.addView(UiComponents.navRow(this, theme, R.drawable.ic_edit, "Personal Dictionary", "Manage learned & custom words") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_DICTIONARY)
+        })
+        group2.addView(UiComponents.divider(this, theme))
+        group2.addView(UiComponents.navRow(this, theme, R.drawable.ic_snippet, "Quick Snippets", "Shortcut text expansions") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_SNIPPETS)
+        })
+        group2.addView(UiComponents.divider(this, theme))
+        group2.addView(UiComponents.navRow(this, theme, R.drawable.ic_shield, "Privacy & Security", "Zero network, permissions & data wipe") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_PRIVACY)
+        })
+        group2.addView(UiComponents.divider(this, theme))
+        group2.addView(UiComponents.navRow(this, theme, R.drawable.ic_info, "About CBoard", "v${BuildConfig.VERSION_NAME} · github.com/thesajidalam") {
+            SubSettingsActivity.open(this, SubSettingsActivity.SCREEN_ABOUT)
+        })
+        bodyContainer.addView(group2)
+    }
+
+    // --- BOTTOM NAVIGATION ---
+
+    private fun renderBottomNav() {
+        bottomNav.removeAllViews()
+        bottomNav.background = GradientDrawable().apply {
+            setColor(theme.stripBg)
+            setStroke(1, theme.stripBorder)
+        }
+        val items = listOf(
+            Triple(Tab.HOME, R.drawable.ic_home, "Home"),
+            Triple(Tab.THEMES, R.drawable.ic_palette, "Themes"),
+            Triple(Tab.CLIPBOARD, R.drawable.ic_clipboard, "Clipboard"),
+            Triple(Tab.SETTINGS, R.drawable.ic_settings, "Settings")
+        )
+        items.forEach { (tab, iconRes, label) ->
+            val selected = activeTab == tab
+            bottomNav.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                background = if (selected) {
+                    UiComponents.roundedBg(context, CBoardTheme.withAlpha(theme.accent, 0.14f), Color.TRANSPARENT, 14f)
+                } else null
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener {
+                    if (activeTab != tab) {
+                        activeTab = tab
+                        bodyScroll.scrollTo(0, 0)
+                        render()
+                    }
+                }
+                addView(UiComponents.icon(context, iconRes, if (selected) theme.accent else theme.textSecondary, 21))
                 addView(TextView(context).apply {
-                    text = githubUrl
-                    textSize = 12.5f
-                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    setTextColor(theme.accent)
+                    text = label
+                    textSize = 11f
+                    typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(if (selected) theme.accent else theme.textSecondary)
+                    setPadding(0, UiComponents.dp(context, 3), 0, 0)
                 })
             })
-
-            // Primary profile links
-            val profileRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(6) }
-            }
-            profileRow.addView(linkChip("GitHub", githubUrl, false))
-            profileRow.addView(linkChip("Telegram", getString(R.string.telegram_url), false))
-            profileRow.addView(linkChip("LinkedIn", getString(R.string.linkedin_url), true))
-            addView(profileRow)
-
-            // Telegram community channels
-            val communityRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(6) }
-            }
-            communityRow.addView(linkChip("@coloroslab", getString(R.string.coloroslab_url), false))
-            communityRow.addView(linkChip("@colorossystemupdates", getString(R.string.colorossystemupdates_url), true))
-            addView(communityRow)
-
-            // Repo & Latest Release row
-            val repoRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-            repoRow.addView(linkChip("Source Code", repoUrl, false))
-            repoRow.addView(linkChip("Latest Release", releasesUrl, true))
-            addView(repoRow)
         }
     }
-
-    private fun linkChip(label: String, url: String, isLast: Boolean): View = TextView(this).apply {
-        text = label
-        textSize = 11.5f
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        gravity = Gravity.CENTER
-        maxLines = 1
-        setTextColor(theme.accent)
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        background = roundedBox(theme.bgBottom, theme.chipBorder, 11f)
-        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = if (isLast) 0 else dp(6)
-        }
-        setOnClickListener { openUrl(url) }
-    }
-
-    private fun openUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: Throwable) {
-            Toast.makeText(this, url, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun switchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
-            val textCol = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            textCol.addView(TextView(context).apply {
-                text = title
-                textSize = 13.5f
-                setTextColor(theme.textPrimary)
-            })
-            textCol.addView(TextView(context).apply {
-                text = subtitle
-                textSize = 11.5f
-                setTextColor(theme.textSecondary)
-            })
-            val sw = Switch(context).apply {
-                isChecked = checked
-                setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
-            }
-            addView(textCol)
-            addView(sw)
-        }
-    }
-
-    private fun statusLine(label: String, ok: Boolean): View = TextView(this).apply {
-        text = if (ok) "● $label" else "○ $label"
-        textSize = 13f
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        setTextColor(if (ok) Color.parseColor("#10D98D") else theme.textPrimary)
-        setPadding(0, 0, 0, dp(6))
-    }
-
-    private fun actionButton(label: String, primary: Boolean, onClick: () -> Unit): View = TextView(this).apply {
-        text = label
-        textSize = 13.5f
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        gravity = Gravity.CENTER
-        setTextColor(if (primary) theme.enterText else theme.textPrimary)
-        setPadding(dp(14), dp(11), dp(14), dp(11))
-        background = if (primary) {
-            GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(theme.enterStart, theme.enterEnd)
-            ).apply { cornerRadius = 14f * density }
-        } else {
-            roundedBox(theme.chipBg, theme.chipBorder, 14f)
-        }
-        setOnClickListener { onClick() }
-    }
-
-    private fun glassCard(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(14), dp(16), dp(14))
-        background = roundedBox(theme.stripBg, theme.keyBorder, 18f)
-    }
-
-    private fun sectionTitle(text: String): TextView = TextView(this).apply {
-        this.text = text
-        textSize = 11.5f
-        letterSpacing = 0.08f
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-        setTextColor(theme.textSecondary)
-        setPadding(dp(4), 0, 0, dp(8))
-    }
-
-    private fun sectionSpacer(): View = space(18)
-
-    private fun space(heightDp: Int): View = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(heightDp))
-    }
-
-    private fun roundedBox(fill: Int, stroke: Int, radiusDp: Float): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(fill)
-            cornerRadius = radiusDp * density
-            setStroke((1f * density).toInt().coerceAtLeast(1), stroke)
-        }
-
-    private fun dp(v: Int): Int = (v * density).toInt()
 }

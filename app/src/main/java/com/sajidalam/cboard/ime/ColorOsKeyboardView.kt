@@ -1,37 +1,40 @@
 package com.sajidalam.cboard.ime
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
+import com.sajidalam.cboard.R
 import com.sajidalam.cboard.theme.CBoardTheme
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
 
 /**
- * Custom ColorOS 17 "Luminous Glass & Aqua Dynamics" keyboard renderer.
- *
- * Features:
- * - Frosted multi-layer keycap gradients with specular top-edge sheen
- * - Vibrant gradient Enter pill
- * - Spacebar horizontal cursor trackpad with haptic tick support
- * - Glide-typing glowing aqua ribbon trail
- * - Backspace hold-to-repeat & swipe-left word deletion
- * - Long-press alternative character popup & floating key preview bubble
- * - One-handed left/right layout compaction
+ * Multi-layer Liquid Glass keyboard renderer engineered for low latency,
+ * accurate multi-touch typing, responsive landscape/tablet geometry,
+ * and refined ColorOS 17 / iOS / Gboard visual craft.
  */
 class ColorOsKeyboardView @JvmOverloads constructor(
     context: Context,
@@ -49,27 +52,44 @@ class ColorOsKeyboardView @JvmOverloads constructor(
 
     var listener: Listener? = null
 
-    private var theme: CBoardTheme = CBoardTheme.ALL.first()
+    private var theme: CBoardTheme = CBoardTheme.PRESETS.first()
     private var rows: List<List<KeyboardLayouts.KeyDef>> = emptyList()
-    private var keyRects: MutableList<Pair<KeyboardLayouts.KeyDef, RectF>> = ArrayList()
+    private val keyRects: MutableList<Pair<KeyboardLayouts.KeyDef, RectF>> = ArrayList(48)
     private var shiftState: Int = 0 // 0=lower, 1=shifted, 2=capsLock
     private var showBorders: Boolean = true
+    private var showPopups: Boolean = true
+    private var animationsEnabled: Boolean = true
     private var heightScalePercent: Int = 100
+    private var textScalePercent: Int = 100
+    private var longPressDelayMs: Long = 320L
     private var oneHandedMode: String = "off"
     private var spaceCursorEnabled: Boolean = true
     private var glideEnabled: Boolean = true
+    private var isPreviewOnly: Boolean = false
 
     private val density = context.resources.displayMetrics.density
-    private val spScale = context.resources.displayMetrics.scaledDensity
+    private val iconCache = HashMap<Int, Drawable?>()
 
+    // Cached shaders rebuilt only on size or theme change (zero per-frame GC churn)
+    private var cachedBgShader: Shader? = null
+    private var cachedAmbientA: Shader? = null
+    private var cachedAmbientB: Shader? = null
+    private var lastShaderW = 0
+    private var lastShaderH = 0
+    private var lastShaderThemeHash = 0
+
+    // Reusable pre-allocated Paints & geometry
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val keyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ambientPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bevelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
+    private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -78,22 +98,36 @@ class ColorOsKeyboardView @JvmOverloads constructor(
         textAlign = Paint.Align.RIGHT
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
-    private val glidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val glideGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val glideCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val drawRect = RectF()
+    private val tmpRect = RectF()
+    private val glidePath = Path()
+    private val glideLetters = StringBuilder()
 
+    // Multi-touch pointer tracking
+    private var primaryPointerId = MotionEvent.INVALID_POINTER_ID
     private var activeKey: KeyboardLayouts.KeyDef? = null
     private var activeRect: RectF? = null
     private var downX = 0f
     private var downY = 0f
-    private var isSpaceDragging = false
     private var lastCursorStepX = 0f
+    private var isSpaceDragging = false
     private var isBackspaceSwiping = false
     private var isGliding = false
-    private val glidePath = Path()
-    private val glideLetters = StringBuilder()
+
+    // Subtle release fade highlight
+    private var fadingKey: KeyboardLayouts.KeyDef? = null
+    private var fadingRect: RectF? = null
+    private var fadingStartMs: Long = 0L
 
     private val handler = Handler(Looper.getMainLooper())
     private var longPressPopup: PopupWindow? = null
@@ -106,7 +140,7 @@ class ColorOsKeyboardView @JvmOverloads constructor(
             if (k != null && k.code == KeyboardLayouts.CODE_BACKSPACE && !isBackspaceSwiping) {
                 listener?.onKeyPress(k)
                 listener?.onHapticTick(false)
-                handler.postDelayed(this, 55L)
+                handler.postDelayed(this, 52L)
             }
         }
     }
@@ -114,7 +148,7 @@ class ColorOsKeyboardView @JvmOverloads constructor(
     private val longPressRunnable = Runnable {
         val k = activeKey ?: return@Runnable
         val r = activeRect ?: return@Runnable
-        if (isGliding || isSpaceDragging) return@Runnable
+        if (isGliding || isSpaceDragging || isPreviewOnly) return@Runnable
         if (k.code == KeyboardLayouts.CODE_BACKSPACE) {
             backspaceRepeatRunnable.run()
         } else if (k.alts.isNotEmpty()) {
@@ -129,68 +163,141 @@ class ColorOsKeyboardView @JvmOverloads constructor(
         rows: List<List<KeyboardLayouts.KeyDef>>,
         shiftState: Int,
         showBorders: Boolean,
-        heightScalePercent: Int,
-        oneHandedMode: String,
-        spaceCursorEnabled: Boolean,
-        glideEnabled: Boolean
+        showPopups: Boolean = true,
+        animationsEnabled: Boolean = true,
+        heightScalePercent: Int = 100,
+        textScalePercent: Int = 100,
+        longPressDelayMs: Long = 320L,
+        oneHandedMode: String = "off",
+        spaceCursorEnabled: Boolean = true,
+        glideEnabled: Boolean = true,
+        previewOnly: Boolean = false
     ) {
+        val sizeRelevantChanged =
+            this.rows.size != rows.size ||
+                this.heightScalePercent != heightScalePercent ||
+                this.oneHandedMode != oneHandedMode
+
         this.theme = theme
         this.rows = rows
         this.shiftState = shiftState
         this.showBorders = showBorders
+        this.showPopups = showPopups
+        this.animationsEnabled = animationsEnabled
         this.heightScalePercent = heightScalePercent.coerceIn(80, 130)
+        this.textScalePercent = textScalePercent.coerceIn(85, 125)
+        this.longPressDelayMs = longPressDelayMs.coerceIn(220L, 520L)
         this.oneHandedMode = oneHandedMode
         this.spaceCursorEnabled = spaceCursorEnabled
         this.glideEnabled = glideEnabled
-        requestLayout()
-        computeKeyBounds(width, measuredHeight)
+        this.isPreviewOnly = previewOnly
+
+        if (sizeRelevantChanged) {
+            requestLayout()
+        }
+        if (width > 0 && height > 0) {
+            computeKeyBounds(width, height)
+            ensureShaders(width, height)
+        }
         invalidate()
     }
 
     fun updateShiftState(shiftState: Int) {
-        this.shiftState = shiftState
-        invalidate()
+        if (this.shiftState != shiftState) {
+            this.shiftState = shiftState
+            invalidate()
+        }
+    }
+
+    fun dismissPopups() {
+        handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(backspaceRepeatRunnable)
+        dismissPreview()
+        try {
+            longPressPopup?.dismiss()
+        } catch (_: Throwable) {
+        }
+        longPressPopup = null
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val rowCount = rows.size.coerceAtLeast(4)
-        val baseRowDp = if (rowCount >= 5) 46f else 54f
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val baseRowDp = when {
+            isPreviewOnly && rowCount >= 5 -> 38f
+            isPreviewOnly -> 44f
+            isLandscape && rowCount >= 5 -> 36f
+            isLandscape -> 42f
+            rowCount >= 5 -> 45f
+            else -> 53f
+        }
         val rowHeightPx = baseRowDp * density * (heightScalePercent / 100f)
-        val totalHeight = (rowCount * rowHeightPx + 16f * density).toInt()
+        val totalHeight = (rowCount * rowHeightPx + 14f * density).toInt()
         setMeasuredDimension(w, totalHeight)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         computeKeyBounds(w, h)
+        ensureShaders(w, h)
+    }
+
+    private fun ensureShaders(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        val themeHash = theme.hashCode()
+        if (w == lastShaderW && h == lastShaderH && themeHash == lastShaderThemeHash && cachedBgShader != null) {
+            return
+        }
+        lastShaderW = w
+        lastShaderH = h
+        lastShaderThemeHash = themeHash
+
+        cachedBgShader = LinearGradient(
+            0f, 0f, 0f, h.toFloat(),
+            theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP
+        )
+        cachedAmbientA = RadialGradient(
+            w * 0.22f, h * 0.14f, max(w, h) * 0.56f,
+            theme.ambientA, Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
+        cachedAmbientB = RadialGradient(
+            w * 0.84f, h * 0.82f, max(w, h) * 0.52f,
+            theme.ambientB, Color.TRANSPARENT, Shader.TileMode.CLAMP
+        )
     }
 
     private fun computeKeyBounds(w: Int, h: Int) {
         keyRects.clear()
         if (w <= 0 || h <= 0 || rows.isEmpty()) return
 
-        val sideMargin = 5f * density
-        val oneHandedReserve = if (oneHandedMode != "off") w * 0.16f else 0f
-        val startX = if (oneHandedMode == "right") oneHandedReserve + sideMargin else sideMargin
-        val usableWidth = w - oneHandedReserve - sideMargin * 2f
+        val screenWidthDp = w / density
+        val maxContentW = if (screenWidthDp >= 720f && !isPreviewOnly) 660f * density else w.toFloat()
+        val tabletSideInset = ((w - maxContentW) / 2f).coerceAtLeast(0f)
+
+        val sideMargin = 4.5f * density
+        val effectiveSpan = w - tabletSideInset * 2f
+        val oneHandReserve = if (oneHandedMode != "off" && screenWidthDp < 600f) effectiveSpan * 0.17f else 0f
+        val startX = tabletSideInset + (if (oneHandedMode == "right") oneHandReserve else 0f) + sideMargin
+        val usableWidth = (effectiveSpan - oneHandReserve - sideMargin * 2f).coerceAtLeast(10f)
 
         val topPad = 6f * density
-        val bottomPad = 8f * density
-        val rowGap = 6.5f * density
-        val keyGap = 4.8f * density
+        val bottomPad = 7f * density
+        val rowGap = if (isPreviewOnly) 4.5f * density else 6.2f * density
+        val keyGap = if (isPreviewOnly) 3.8f * density else 4.6f * density
 
         val rowHeight = ((h - topPad - bottomPad - rowGap * (rows.size - 1)) / rows.size)
-            .coerceAtLeast(32f * density)
+            .coerceAtLeast(24f * density)
 
         var y = topPad
         for ((rowIndex, row) in rows.withIndex()) {
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
-            // Center middle home row subtly (row index 2 when 5 rows, row index 1 when 4 rows)
-            val isHomeAlphaRow = (rows.size == 5 && rowIndex == 2) || (rows.size == 4 && rowIndex == 1 && row.size == 9)
-            val rowInset = if (isHomeAlphaRow) usableWidth * 0.045f else 0f
-            val effectiveWidth = usableWidth - rowInset * 2f
-            val unitWidth = (effectiveWidth - keyGap * (row.size - 1)) / totalWeight
+            val isHomeAlphaRow =
+                (rows.size == 5 && rowIndex == 2 && row.size == 9) ||
+                    (rows.size == 4 && rowIndex == 1 && row.size == 9)
+            val rowInset = if (isHomeAlphaRow) usableWidth * 0.044f else 0f
+            val rowWidth = usableWidth - rowInset * 2f
+            val unitWidth = (rowWidth - keyGap * (row.size - 1)) / totalWeight
 
             var x = startX + rowInset
             for (key in row) {
@@ -206,172 +313,219 @@ class ColorOsKeyboardView @JvmOverloads constructor(
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        ensureShaders(width, height)
 
-        // Luminous glass keyboard surface gradient
-        bgPaint.shader = LinearGradient(0f, 0f, 0f, h, theme.bgTop, theme.bgBottom, Shader.TileMode.CLAMP)
+        // 1. Multi-layer liquid-glass backdrop
+        bgPaint.shader = cachedBgShader
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
-        // Subtle aqua top rim line
-        sheenPaint.shader = null
-        sheenPaint.color = theme.accentGlow
-        sheenPaint.strokeWidth = 1.2f * density
-        canvas.drawLine(0f, 0.6f * density, w, 0.6f * density, sheenPaint)
+        if (theme.lightIntensity > 0.02f) {
+            ambientPaint.shader = cachedAmbientA
+            canvas.drawRect(0f, 0f, w, h, ambientPaint)
+            ambientPaint.shader = cachedAmbientB
+            canvas.drawRect(0f, 0f, w, h, ambientPaint)
+        }
 
-        val radius = 11f * density
-        val shadowOffset = 2.2f * density
-        val drawRect = RectF()
+        // Top subtle specular rim divider
+        sheenPaint.color = CBoardTheme.withAlpha(theme.keyHighlight, 0.35f)
+        sheenPaint.strokeWidth = 0.8f * density
+        canvas.drawLine(0f, 0.5f * density, w, 0.5f * density, sheenPaint)
+
+        val radius = theme.keyRadiusDp * density
+        val shadowOffset = 1.6f * density
+        val bevelHeight = 1.8f * density
+        val now = System.currentTimeMillis()
+        val fadeProgress = if (animationsEnabled && fadingKey != null) {
+            ((now - fadingStartMs) / 140f).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        if (fadeProgress >= 1f) {
+            fadingKey = null
+            fadingRect = null
+        }
 
         for ((key, rect) in keyRects) {
             val isPressed = activeKey === key
-            val scalePad = if (isPressed) 1.5f * density else 0f
+            val pressScale = if (isPressed && animationsEnabled) 1.0f * density else 0f
+            val yShift = if (isPressed) 0.9f * density else 0f
+
             drawRect.set(
-                rect.left + scalePad,
-                rect.top + scalePad,
-                rect.right - scalePad,
-                rect.bottom - scalePad
+                rect.left + pressScale,
+                rect.top + pressScale + yShift,
+                rect.right - pressScale,
+                rect.bottom - pressScale + yShift
             )
 
-            // 1. Keycap shadow
-            if (Color.alpha(theme.keyShadow) > 0 && !isPressed) {
+            // Soft elevation shadow beneath keycap
+            if (!isPressed && Color.alpha(theme.keyShadow) > 0) {
                 shadowPaint.color = theme.keyShadow
-                canvas.drawRoundRect(
-                    drawRect.left,
-                    drawRect.top + shadowOffset,
-                    drawRect.right,
-                    drawRect.bottom + shadowOffset * 0.7f,
-                    radius,
-                    radius,
-                    shadowPaint
-                )
+                tmpRect.set(drawRect.left, drawRect.top + shadowOffset, drawRect.right, drawRect.bottom + shadowOffset)
+                canvas.drawRoundRect(tmpRect, radius, radius, shadowPaint)
             }
 
-            // 2. Frosted keycap fill
-            val gradTop: Int
-            val gradBottom: Int
+            // Bottom bevel thickness for real physical glass depth
+            if (!isPressed && !key.isEnter) {
+                bevelPaint.color = theme.keyBevel
+                tmpRect.set(drawRect.left, drawRect.top + bevelHeight * 0.5f, drawRect.right, drawRect.bottom + bevelHeight * 0.5f)
+                canvas.drawRoundRect(tmpRect, radius, radius, bevelPaint)
+            }
+
+            // Primary frosted gradient fill
+            val topCol: Int
+            val botCol: Int
             when {
                 key.isEnter -> {
-                    gradTop = theme.enterStart
-                    gradBottom = theme.enterEnd
-                }
-                isPressed -> {
-                    gradTop = theme.keyPressed
-                    gradBottom = theme.keyPressed
+                    topCol = if (isPressed) CBoardTheme.shiftBrightness(theme.enterStart, 0.88f) else theme.enterStart
+                    botCol = if (isPressed) CBoardTheme.shiftBrightness(theme.enterEnd, 0.88f) else theme.enterEnd
                 }
                 key.code == KeyboardLayouts.CODE_SHIFT && shiftState > 0 -> {
-                    gradTop = theme.accent
-                    gradBottom = theme.enterEnd
+                    topCol = theme.accent
+                    botCol = theme.accentSecondary
+                }
+                isPressed -> {
+                    topCol = theme.keyPressedTop
+                    botCol = theme.keyPressedBottom
                 }
                 key.isFunction -> {
-                    gradTop = theme.fnKeyTop
-                    gradBottom = theme.fnKeyBottom
+                    topCol = theme.fnKeyTop
+                    botCol = theme.fnKeyBottom
                 }
                 else -> {
-                    gradTop = theme.keyTop
-                    gradBottom = theme.keyBottom
+                    topCol = theme.keyTop
+                    botCol = theme.keyBottom
                 }
             }
-            keyPaint.shader = LinearGradient(
-                drawRect.left,
-                drawRect.top,
+            fillPaint.shader = LinearGradient(
+                drawRect.left, drawRect.top,
                 if (key.isEnter) drawRect.right else drawRect.left,
                 drawRect.bottom,
-                gradTop,
-                gradBottom,
-                Shader.TileMode.CLAMP
+                topCol, botCol, Shader.TileMode.CLAMP
             )
-            canvas.drawRoundRect(drawRect, radius, radius, keyPaint)
+            canvas.drawRoundRect(drawRect, radius, radius, fillPaint)
+            fillPaint.shader = null
 
-            // 3. Glass border & luminous press glow
-            if (showBorders || isPressed || key.isEnter) {
-                borderPaint.shader = null
-                borderPaint.color = if (isPressed) theme.accent else theme.keyBorder
-                borderPaint.strokeWidth = (if (isPressed) 1.4f else 0.9f) * density
-                if (!key.isEnter) {
-                    canvas.drawRoundRect(drawRect, radius, radius, borderPaint)
-                }
+            // Soft release fade sheen
+            if (fadingKey === key && fadeProgress < 1f) {
+                ripplePaint.color = CBoardTheme.withAlpha(theme.accent, (1f - fadeProgress) * 0.22f)
+                canvas.drawRoundRect(drawRect, radius, radius, ripplePaint)
             }
 
-            // 4. Specular top edge glass highlight
-            if (!key.isEnter && !isPressed) {
-                sheenPaint.color = theme.keyHighlight
-                sheenPaint.strokeWidth = 1.1f * density
-                val inset = radius * 0.65f
+            // Crisp specular top highlight (real glass edge reflection)
+            if (!isPressed && theme.lightIntensity > 0.1f && !key.isEnter) {
+                sheenPaint.color = CBoardTheme.withAlpha(theme.keyHighlight, if (theme.isLight) 0.9f else 0.55f)
+                sheenPaint.strokeWidth = 0.9f * density
+                val inset = radius * 0.6f
                 canvas.drawLine(
-                    drawRect.left + inset,
-                    drawRect.top + 1.2f * density,
-                    drawRect.right - inset,
-                    drawRect.top + 1.2f * density,
+                    drawRect.left + inset, drawRect.top + 0.9f * density,
+                    drawRect.right - inset, drawRect.top + 0.9f * density,
                     sheenPaint
                 )
             }
 
-            // 5. Key label
-            val rawLabel = displayLabelFor(key)
-            val isLong = rawLabel.length > 2
-            textPaint.textSize = when {
-                key.code == KeyboardLayouts.CODE_SPACE -> 11.5f * spScale
-                key.isEnter -> 13.5f * spScale
-                isLong -> 12f * spScale
-                key.isFunction -> 18f * spScale
-                else -> 19.5f * spScale
+            // Controlled subtle border
+            if (showBorders && !key.isEnter) {
+                borderPaint.color = if (isPressed) theme.accent else if (key.isFunction) theme.fnKeyBorder else theme.keyBorder
+                borderPaint.strokeWidth = (if (isPressed) 1.2f else 0.75f) * density
+                canvas.drawRoundRect(drawRect, radius, radius, borderPaint)
             }
-            textPaint.color = when {
+
+            // Icon OR Typography
+            val resolvedIconRes = if (key.code == KeyboardLayouts.CODE_SHIFT) {
+                when (shiftState) {
+                    2 -> R.drawable.ic_caps_lock
+                    1 -> R.drawable.ic_shift_filled
+                    else -> R.drawable.ic_shift
+                }
+            } else key.iconRes
+
+            val fgColor = when {
                 key.isEnter -> theme.enterText
                 key.code == KeyboardLayouts.CODE_SHIFT && shiftState > 0 -> theme.enterText
                 key.code == KeyboardLayouts.CODE_SPACE -> theme.textSecondary
-                key.isFunction -> theme.textPrimary
                 else -> theme.textPrimary
             }
-            textPaint.alpha = if (key.code == KeyboardLayouts.CODE_SPACE) 190 else 255
 
-            val fm = textPaint.fontMetrics
-            val baseline = drawRect.centerY() - (fm.ascent + fm.descent) / 2f
-            canvas.drawText(rawLabel, drawRect.centerX(), baseline, textPaint)
-
-            // 6. Optional caps-lock dot indicator on Shift key
-            if (key.code == KeyboardLayouts.CODE_SHIFT && shiftState == 2) {
-                val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = theme.enterText }
-                canvas.drawCircle(drawRect.centerX(), drawRect.bottom - 7f * density, 2.2f * density, dotPaint)
+            if (resolvedIconRes != 0) {
+                drawKeyIcon(canvas, resolvedIconRes, drawRect, fgColor, key.isEnter)
+            } else {
+                drawKeyLabel(canvas, key, drawRect, fgColor)
             }
 
-            // 7. Subtle top-right number/alt hint
+            // Optional top-right hint digit when number row is hidden
             if (!key.hint.isNullOrEmpty() && !isPressed) {
-                hintPaint.textSize = 9.5f * spScale
-                hintPaint.color = theme.textSecondary
-                hintPaint.alpha = 195
-                canvas.drawText(key.hint, drawRect.right - 5f * density, drawRect.top + 11f * density, hintPaint)
+                hintPaint.textSize = sp(9.0f)
+                hintPaint.color = CBoardTheme.withAlpha(theme.textSecondary, 0.72f)
+                canvas.drawText(key.hint, drawRect.right - 4.5f * density, drawRect.top + 10.5f * density, hintPaint)
             }
         }
 
-        // 8. Glide-typing glowing aqua trail
+        // Smooth glide ribbon trail
         if (isGliding && !glidePath.isEmpty) {
-            glidePaint.color = theme.accentGlow
-            glidePaint.strokeWidth = 10f * density
-            canvas.drawPath(glidePath, glidePaint)
-            glidePaint.color = theme.accent
-            glidePaint.strokeWidth = 3.5f * density
-            canvas.drawPath(glidePath, glidePaint)
+            glideGlowPaint.color = CBoardTheme.withAlpha(theme.accent, 0.28f)
+            glideGlowPaint.strokeWidth = 9f * density
+            canvas.drawPath(glidePath, glideGlowPaint)
+            glideCorePaint.color = theme.accent
+            glideCorePaint.strokeWidth = 3f * density
+            canvas.drawPath(glidePath, glideCorePaint)
+        }
+
+        if (fadingKey != null && fadeProgress < 1f) {
+            postInvalidateOnAnimation()
         }
     }
 
-    private fun displayLabelFor(key: KeyboardLayouts.KeyDef): String {
-        if (key.code in 97..122 && shiftState > 0) {
-            return key.label.uppercase()
+    private fun drawKeyIcon(canvas: Canvas, resId: Int, rect: RectF, color: Int, isEnter: Boolean) {
+        val drawable = iconCache.getOrPut(resId) {
+            ContextCompat.getDrawable(context, resId)?.mutate()
+        } ?: return
+        val iconSize = (if (isPreviewOnly) 18f else if (isEnter) 21f else 20f) * density
+        val half = (iconSize / 2f).toInt()
+        val cx = rect.centerX().toInt()
+        val cy = rect.centerY().toInt()
+        drawable.setBounds(cx - half, cy - half, cx + half, cy + half)
+        DrawableCompat.setTint(drawable, color)
+        drawable.draw(canvas)
+    }
+
+    private fun drawKeyLabel(canvas: Canvas, key: KeyboardLayouts.KeyDef, rect: RectF, color: Int) {
+        val label = if (key.code in 97..122 && shiftState > 0) key.label.uppercase() else key.label
+        val scale = textScalePercent / 100f
+        val sizeSp = when {
+            isPreviewOnly && key.code == KeyboardLayouts.CODE_SPACE -> 10f
+            isPreviewOnly -> 14.5f
+            key.code == KeyboardLayouts.CODE_SPACE -> 11.5f
+            label.length > 2 -> 12f
+            key.code in 48..57 -> 17.5f
+            else -> 19.5f
         }
-        return key.label
+        textPaint.textSize = sp(sizeSp * scale)
+        textPaint.color = if (key.code == KeyboardLayouts.CODE_SPACE) CBoardTheme.withAlpha(color, 0.85f) else color
+        val fm = textPaint.fontMetrics
+        val baseline = rect.centerY() - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(label, rect.centerX(), baseline, textPaint)
     }
 
     private fun findKeyAt(x: Float, y: Float): Pair<KeyboardLayouts.KeyDef, RectF>? {
         for (pair in keyRects) {
             if (pair.second.contains(x, y)) return pair
         }
-        // Snap gently to nearest key within small margin
         var best: Pair<KeyboardLayouts.KeyDef, RectF>? = null
-        var bestDist = 18f * density
+        var bestDist = 16f * density
         for (pair in keyRects) {
-            val dx = if (x < pair.second.left) pair.second.left - x else if (x > pair.second.right) x - pair.second.right else 0f
-            val dy = if (y < pair.second.top) pair.second.top - y else if (y > pair.second.bottom) y - pair.second.bottom else 0f
-            val d = kotlin.math.hypot(dx, dy)
+            val r = pair.second
+            val dx = when {
+                x < r.left -> r.left - x
+                x > r.right -> x - r.right
+                else -> 0f
+            }
+            val dy = when {
+                y < r.top -> r.top - y
+                y > r.bottom -> y - r.bottom
+                else -> 0f
+            }
+            val d = hypot(dx, dy)
             if (d < bestDist) {
                 bestDist = d
                 best = pair
@@ -381,153 +535,217 @@ class ColorOsKeyboardView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val x = event.x
-        val y = event.y
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                handler.removeCallbacks(longPressRunnable)
-                handler.removeCallbacks(backspaceRepeatRunnable)
-                isSpaceDragging = false
-                isBackspaceSwiping = false
-                isGliding = false
-                glidePath.reset()
-                glideLetters.clear()
-
-                val hit = findKeyAt(x, y)
+        if (isPreviewOnly) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                val hit = findKeyAt(event.x, event.y)
                 if (hit != null) {
                     activeKey = hit.first
                     activeRect = hit.second
-                    downX = x
-                    downY = y
-                    lastCursorStepX = x
-                    listener?.onHapticTick(false)
-                    if (hit.first.code in 97..122) {
-                        glidePath.moveTo(x, y)
-                        glideLetters.append(hit.first.label)
-                        showPreview(displayLabelFor(hit.first), hit.second)
-                    }
-                    handler.postDelayed(longPressRunnable, 340L)
+                    listener?.onKeyPress(hit.first)
                     invalidate()
                 }
+            } else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                startReleaseFade()
+                activeKey = null
+                activeRect = null
+                invalidate()
+            }
+            return true
+        }
+
+        val action = event.actionMasked
+        val actionIndex = event.actionIndex
+
+        when (action) {
+            MotionEvent.ACTION_DOWN -> {
+                primaryPointerId = event.getPointerId(0)
+                startPointerDown(event.x, event.y)
+                return true
+            }
+
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Commit previous rapid keystroke before switching to second thumb so no key is dropped!
+                if (activeKey != null && !isSpaceDragging && !isBackspaceSwiping && !isGliding &&
+                    longPressPopup?.isShowing != true
+                ) {
+                    activeKey?.let { listener?.onKeyPress(it) }
+                    startReleaseFade()
+                }
+                handler.removeCallbacks(longPressRunnable)
+                handler.removeCallbacks(backspaceRepeatRunnable)
+                dismissPreview()
+                primaryPointerId = event.getPointerId(actionIndex)
+                startPointerDown(event.getX(actionIndex), event.getY(actionIndex))
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val cur = activeKey ?: return true
-                val dx = x - downX
-                val dy = y - downY
+                val pIdx = event.findPointerIndex(primaryPointerId)
+                if (pIdx < 0) return true
+                handlePointerMove(event.getX(pIdx), event.getY(pIdx))
+                return true
+            }
 
-                // If long-press popup is open, leave it to the popup
-                if (longPressPopup?.isShowing == true) return true
-
-                // Spacebar cursor trackpad
-                if (cur.code == KeyboardLayouts.CODE_SPACE && spaceCursorEnabled && abs(dx) > 12f * density) {
-                    handler.removeCallbacks(longPressRunnable)
-                    isSpaceDragging = true
-                    val step = 11f * density
-                    val deltaX = x - lastCursorStepX
-                    if (abs(deltaX) >= step) {
-                        val chars = (deltaX / step).toInt()
-                        lastCursorStepX += chars * step
-                        listener?.onCursorMove(chars)
-                        listener?.onHapticTick(false)
-                    }
-                    return true
-                }
-
-                // Backspace swipe-left-to-delete-word
-                if (cur.code == KeyboardLayouts.CODE_BACKSPACE && dx < -36f * density && !isBackspaceSwiping) {
-                    handler.removeCallbacks(longPressRunnable)
-                    handler.removeCallbacks(backspaceRepeatRunnable)
-                    isBackspaceSwiping = true
-                    listener?.onDeleteWord()
-                    listener?.onHapticTick(true)
-                    return true
-                }
-
-                // Glide typing across alpha keys
-                if (glideEnabled && cur.code in 97..122 && kotlin.math.hypot(dx, dy) > 22f * density) {
-                    handler.removeCallbacks(longPressRunnable)
-                    dismissPreview()
-                    isGliding = true
-                    glidePath.lineTo(x, y)
-                    val over = findKeyAt(x, y)
-                    if (over != null && over.first.code in 97..122) {
-                        val c = over.first.label[0]
-                        if (glideLetters.isEmpty() || glideLetters.last() != c) {
-                            glideLetters.append(c)
-                        }
-                    }
-                    invalidate()
+            MotionEvent.ACTION_POINTER_UP -> {
+                val pointerId = event.getPointerId(actionIndex)
+                if (pointerId == primaryPointerId) {
+                    finishActiveTouch(commit = true)
+                    primaryPointerId = MotionEvent.INVALID_POINTER_ID
                 }
                 return true
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                handler.removeCallbacks(longPressRunnable)
-                handler.removeCallbacks(backspaceRepeatRunnable)
-                dismissPreview()
-
-                val cur = activeKey
-                if (longPressPopup?.isShowing == true) {
-                    activeKey = null
-                    activeRect = null
-                    invalidate()
-                    return true
+            MotionEvent.ACTION_UP -> {
+                if (primaryPointerId != MotionEvent.INVALID_POINTER_ID) {
+                    finishActiveTouch(commit = true)
                 }
+                primaryPointerId = MotionEvent.INVALID_POINTER_ID
+                return true
+            }
 
-                if (event.actionMasked == MotionEvent.ACTION_UP && cur != null) {
-                    when {
-                        isSpaceDragging || isBackspaceSwiping -> Unit
-                        isGliding -> {
-                            listener?.onGlideWord(glideLetters.toString())
-                        }
-                        else -> listener?.onKeyPress(cur)
-                    }
-                }
-                isSpaceDragging = false
-                isBackspaceSwiping = false
-                isGliding = false
-                glidePath.reset()
-                glideLetters.clear()
-                activeKey = null
-                activeRect = null
-                invalidate()
+            MotionEvent.ACTION_CANCEL -> {
+                finishActiveTouch(commit = false)
+                primaryPointerId = MotionEvent.INVALID_POINTER_ID
                 return true
             }
         }
         return super.onTouchEvent(event)
     }
 
+    private fun startPointerDown(x: Float, y: Float) {
+        handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(backspaceRepeatRunnable)
+        isSpaceDragging = false
+        isBackspaceSwiping = false
+        isGliding = false
+        glidePath.reset()
+        glideLetters.clear()
+
+        val hit = findKeyAt(x, y) ?: return
+        activeKey = hit.first
+        activeRect = hit.second
+        downX = x
+        downY = y
+        lastCursorStepX = x
+        listener?.onHapticTick(false)
+
+        if (hit.first.code in 97..122) {
+            glidePath.moveTo(x, y)
+            glideLetters.append(hit.first.label)
+            if (showPopups) showPreview(displayAlpha(hit.first), hit.second)
+        }
+        handler.postDelayed(longPressRunnable, longPressDelayMs)
+        invalidate()
+    }
+
+    private fun handlePointerMove(x: Float, y: Float) {
+        val cur = activeKey ?: return
+        if (longPressPopup?.isShowing == true) return
+
+        val dx = x - downX
+        val dy = y - downY
+
+        if (cur.code == KeyboardLayouts.CODE_SPACE && spaceCursorEnabled && abs(dx) > 12f * density) {
+            handler.removeCallbacks(longPressRunnable)
+            isSpaceDragging = true
+            val step = 11f * density
+            val deltaX = x - lastCursorStepX
+            if (abs(deltaX) >= step) {
+                val chars = (deltaX / step).toInt()
+                lastCursorStepX += chars * step
+                listener?.onCursorMove(chars)
+                listener?.onHapticTick(false)
+            }
+            return
+        }
+
+        if (cur.code == KeyboardLayouts.CODE_BACKSPACE && dx < -36f * density && !isBackspaceSwiping) {
+            handler.removeCallbacks(longPressRunnable)
+            handler.removeCallbacks(backspaceRepeatRunnable)
+            isBackspaceSwiping = true
+            listener?.onDeleteWord()
+            listener?.onHapticTick(true)
+            return
+        }
+
+        if (glideEnabled && cur.code in 97..122 && hypot(dx, dy) > 22f * density) {
+            handler.removeCallbacks(longPressRunnable)
+            dismissPreview()
+            isGliding = true
+            glidePath.lineTo(x, y)
+            val over = findKeyAt(x, y)
+            if (over != null && over.first.code in 97..122) {
+                val c = over.first.label[0]
+                if (glideLetters.isEmpty() || glideLetters.last() != c) {
+                    glideLetters.append(c)
+                }
+            }
+            invalidate()
+        }
+    }
+
+    private fun finishActiveTouch(commit: Boolean) {
+        handler.removeCallbacks(longPressRunnable)
+        handler.removeCallbacks(backspaceRepeatRunnable)
+        dismissPreview()
+
+        val cur = activeKey
+        if (commit && cur != null && longPressPopup?.isShowing != true) {
+            when {
+                isSpaceDragging || isBackspaceSwiping -> Unit
+                isGliding -> listener?.onGlideWord(glideLetters.toString())
+                else -> listener?.onKeyPress(cur)
+            }
+        }
+        startReleaseFade()
+        isSpaceDragging = false
+        isBackspaceSwiping = false
+        isGliding = false
+        glidePath.reset()
+        glideLetters.clear()
+        activeKey = null
+        activeRect = null
+        invalidate()
+    }
+
+    private fun startReleaseFade() {
+        if (!animationsEnabled || activeKey == null || activeRect == null) return
+        fadingKey = activeKey
+        fadingRect = activeRect
+        fadingStartMs = System.currentTimeMillis()
+    }
+
+    private fun displayAlpha(key: KeyboardLayouts.KeyDef): String =
+        if (key.code in 97..122 && shiftState > 0) key.label.uppercase() else key.label
+
     private fun showPreview(label: String, rect: RectF) {
+        if (!isAttachedToWindow || windowToken == null) return
         try {
             val tv = previewTextView ?: TextView(context).apply {
                 gravity = Gravity.CENTER
-                textSize = 24f
+                textSize = 23f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                setPadding(0, 0, 0, 0)
             }.also { previewTextView = it }
 
             tv.text = label
             tv.setTextColor(theme.textPrimary)
-            val bg = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 14f * density
-                setColor(theme.keyTop)
-                setStroke((1.4f * density).toInt(), theme.accent)
+            tv.background = GradientDrawable().apply {
+                cornerRadius = (theme.keyRadiusDp + 3f) * density
+                setColor(theme.stripBg)
+                setStroke((1.0f * density).toInt().coerceAtLeast(1), theme.accent)
             }
-            tv.background = bg
 
-            val popW = (rect.width().coerceAtLeast(42f * density) + 8f * density).toInt()
-            val popH = (52f * density).toInt()
+            val popW = (rect.width().coerceAtLeast(40f * density) + 8f * density).toInt()
+            val popH = (50f * density).toInt()
             val popup = previewPopup ?: PopupWindow(tv, popW, popH, false).apply {
                 isTouchable = false
-                elevation = 8f * density
+                elevation = 10f * density
             }.also { previewPopup = it }
 
             val loc = IntArray(2)
             getLocationInWindow(loc)
             val px = loc[0] + rect.centerX().toInt() - popW / 2
-            val py = loc[1] + rect.top.toInt() - popH - (6f * density).toInt()
+            val py = (loc[1] + rect.top.toInt() - popH - (6f * density).toInt()).coerceAtLeast(4)
             if (popup.isShowing) {
                 popup.update(px, py, popW, popH)
             } else {
@@ -536,7 +754,6 @@ class ColorOsKeyboardView @JvmOverloads constructor(
                 popup.showAtLocation(this, Gravity.NO_GRAVITY, px, py)
             }
         } catch (_: Throwable) {
-            // Safe guard if window token is transitioning
         }
     }
 
@@ -548,44 +765,48 @@ class ColorOsKeyboardView @JvmOverloads constructor(
     }
 
     private fun showAltsPopup(key: KeyboardLayouts.KeyDef, rect: RectF) {
+        if (!isAttachedToWindow || windowToken == null) return
         try {
             val container = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                val pad = (6f * density).toInt()
+                val pad = (5f * density).toInt()
                 setPadding(pad, pad, pad, pad)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 14f * density
+                background = GradientDrawable().apply {
+                    cornerRadius = 12f * density
                     setColor(theme.stripBg)
-                    setStroke((1.2f * density).toInt(), theme.accent)
+                    setStroke((1.0f * density).toInt().coerceAtLeast(1), theme.accent)
                 }
             }
-            val popup = PopupWindow(container, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, true).apply {
+            val popup = PopupWindow(
+                container,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                true
+            ).apply {
                 isOutsideTouchable = true
-                elevation = 10f * density
+                elevation = 12f * density
             }
             key.alts.take(8).forEach { alt ->
                 val text = if (shiftState > 0 && alt.length == 1 && alt[0].isLetter()) alt.uppercase() else alt
-                val item = TextView(context).apply {
+                container.addView(TextView(context).apply {
                     this.text = text
-                    textSize = 19f
+                    textSize = 18.5f
                     setTextColor(theme.textPrimary)
                     gravity = Gravity.CENTER
-                    val hp = (11f * density).toInt()
-                    val vp = (8f * density).toInt()
-                    setPadding(hp, vp, hp, vp)
+                    setPadding((11f * density).toInt(), (8f * density).toInt(), (11f * density).toInt(), (8f * density).toInt())
                     setOnClickListener {
                         listener?.onCommitText(text)
                         listener?.onHapticTick(false)
                         popup.dismiss()
                     }
-                }
-                container.addView(item)
+                })
             }
             container.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
             val loc = IntArray(2)
             getLocationInWindow(loc)
+            val screenW = resources.displayMetrics.widthPixels
             val px = (loc[0] + rect.centerX().toInt() - container.measuredWidth / 2)
-                .coerceIn(8, (resources.displayMetrics.widthPixels - container.measuredWidth - 8).coerceAtLeast(8))
+                .coerceIn(8, (screenW - container.measuredWidth - 8).coerceAtLeast(8))
             val py = (loc[1] + rect.top.toInt() - container.measuredHeight - (8f * density).toInt()).coerceAtLeast(8)
             longPressPopup = popup
             popup.showAtLocation(this, Gravity.NO_GRAVITY, px, py)
@@ -593,13 +814,12 @@ class ColorOsKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun sp(value: Float): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
+
     override fun onDetachedFromWindow() {
+        dismissPopups()
         handler.removeCallbacksAndMessages(null)
-        dismissPreview()
-        try {
-            longPressPopup?.dismiss()
-        } catch (_: Throwable) {
-        }
         super.onDetachedFromWindow()
     }
 }

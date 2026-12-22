@@ -75,4 +75,14 @@ class ClipboardRetentionPolicyTest {
         assertFalse(h1 == h3)
         assertTrue(h1.all { it in '0'..'9' || it in 'a'..'f' })
     }
+
+    @Test
+    fun neverAutoDeleteWhenZeroAndLabels() {
+        val items = listOf(clip(1, 30.0), clip(2, 120.0))
+        val eligible = ClipboardRetentionPolicy.filterEligibleForDeletion(items, 0, true, now)
+        assertTrue(eligible.isEmpty())
+        assertEquals("Never auto-delete", ClipboardRetentionPolicy.labelForRetention(0))
+        assertEquals("1 day", ClipboardRetentionPolicy.labelForRetention(1))
+        assertEquals("7 days", ClipboardRetentionPolicy.labelForRetention(7))
+    }
 }

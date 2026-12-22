@@ -1,34 +1,41 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Subtle ambient luminous glass background -->
     <path
-        android:fillColor="#0E2034"
+        android:fillColor="#0B1324"
         android:pathData="M0,0h108v108h-108z" />
-    <!-- Outer luminous glass keycap squircle -->
+    <!-- Outer soft glass lens circle -->
     <path
-        android:fillColor="#152A42"
-        android:pathData="M34,26 L74,26 Q84,26 84,36 L84,72 Q84,82 74,82 L34,82 Q24,82 24,72 L24,36 Q24,26 34,26 Z"
-        android:strokeWidth="2.5"
-        android:strokeColor="#38BDF8" />
-    <!-- Top specular glass highlight -->
+        android:fillColor="#1A2F5A"
+        android:fillAlpha="0.38"
+        android:pathData="M54,12 A42,42 0 1,1 53.99,12 Z" />
+    <!-- Floating rounded glass keycap -->
+    <path
+        android:fillColor="#14233F"
+        android:pathData="M36,27 L72,27 Q81,27 81,36 L81,72 Q81,81 72,81 L36,81 Q27,81 27,72 L27,36 Q27,27 36,27 Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#6CB4FF"
+        android:strokeAlpha="0.72" />
+    <!-- Glass specular top-edge sheen -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M34,30 L74,30"
-        android:strokeWidth="2"
-        android:strokeColor="#7DD3FC"
+        android:pathData="M36,30.5 L72,30.5"
+        android:strokeWidth="1.5"
+        android:strokeColor="#CBE8FF"
+        android:strokeAlpha="0.65"
         android:strokeLineCap="round" />
-    <!-- Stylized C glyph in radiant aqua-emerald -->
+    <!-- Refined minimalist C mark -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M65,43 A14,14 0 1,0 65,65"
-        android:strokeWidth="7"
-        android:strokeColor="#2DD4BF"
+        android:pathData="M65,42.5 A14.5,14.5 0 1,0 65,64.5"
+        android:strokeWidth="6.2"
+        android:strokeColor="#7CC4FF"
         android:strokeLineCap="round" />
-    <!-- Tactile spacebar pill accent -->
+    <!-- Subtle accent bar echoing spacebar -->
     <path
-        android:fillColor="#38BDF8"
-        android:pathData="M41,72 L67,72 Q70,72 70,74.5 Q70,77 67,77 L41,77 Q38,77 38,74.5 Q38,72 41,72 Z" />
+        android:fillColor="#A78BFA"
+        android:pathData="M43,71.5 L65,71.5 Q67.5,71.5 67.5,73.5 Q67.5,75.5 65,75.5 L43,75.5 Q40.5,75.5 40.5,73.5 Q40.5,71.5 43,71.5 Z" />
 </vector>

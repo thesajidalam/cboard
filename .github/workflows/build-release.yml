@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: cboard-release-${{ github.ref }}
+  group: cboard-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -51,15 +51,15 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+      - name: Run unit tests & lint
+        run: ./gradlew testDebugUnitTest lintVitalRelease --stacktrace 2>&1 | tee build-tests.log
 
       - name: Build Debug & Release APKs
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleDebug assembleRelease --stacktrace
+        run: ./gradlew assembleDebug assembleRelease --stacktrace 2>&1 | tee build-apks.log
 
       - name: Package APKs and checksums
         run: |
@@ -73,11 +73,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CBoard-${{ github.ref_name }}-${{ github.run_number }}
-          path: dist/*
+          path: |
+            dist/*
+            build-tests.log
+            build-apks.log
           retention-days: 30
 
-      # Auto-publish a fresh rolling release on every commit to main/master
-      - name: Auto-release latest build on commit
+      - name: Publish versioned GitHub release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          make_latest: "true"
+          draft: false
+
+      - name: Update rolling latest preview release
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         uses: softprops/action-gh-release@v2
         with:
@@ -86,28 +97,11 @@ jobs:
           body: |
             Automated build from commit `${{ github.sha }}` on `${{ github.ref_name }}`.
 
-            ### Downloads
-            - **CBoard-release.apk** — Recommended (R8 optimized, ~1.8 MB)
+            - **CBoard-release.apk** — R8 optimized release build
             - **CBoard-debug.apk** — Debug build for testing
-            - **SHA256SUMS.txt** — Checksums to verify downloads
+            - **SHA256SUMS.txt** — Checksums
 
-            ### Channels & Developer
-            - GitHub: https://github.com/thesajidalam/cboard
-            - Developer: https://github.com/thesajidalam
-            - Telegram: https://t.me/thesajidalam
-            - ColorOS Lab: https://t.me/coloroslab
-            - ColorOS System Updates: https://t.me/colorossystemupdates
+            Developer: https://github.com/thesajidalam · Telegram: https://t.me/thesajidalam · https://t.me/coloroslab · https://t.me/colorossystemupdates
           files: dist/*
-          make_latest: "true"
-          prerelease: false
-          draft: false
-
-      # Publish permanent versioned release on v* tags or manual releases
-      - name: Publish versioned GitHub release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*
-          generate_release_notes: true
-          make_latest: "true"
+          prerelease: true
           draft: false

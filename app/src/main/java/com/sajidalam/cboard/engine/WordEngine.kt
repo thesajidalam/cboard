@@ -11,12 +11,32 @@ class WordEngine(
     private val userDictionary: MutableMap<String, Int> = HashMap()
 ) {
 
+    fun syncDictionary(entries: Map<String, Int>) {
+        userDictionary.clear()
+        userDictionary.putAll(entries)
+    }
+
+    fun clearUserDictionary() {
+        userDictionary.clear()
+    }
+
     fun learnWord(word: String, incognito: Boolean) {
         if (incognito) return
         val clean = word.trim().lowercase()
         if (clean.length < 2 || clean.length > 32) return
         if (!clean.all { it.isLetter() || it == '\'' }) return
         userDictionary[clean] = (userDictionary[clean] ?: 0) + 1
+    }
+
+    /** Returns an autocorrect replacement only when typed word is unknown and has a strong edit-distance-1 match. */
+    fun autoCorrectCandidate(typed: String): String? {
+        val raw = typed.trim()
+        if (raw.length < 3 || raw.length > 20) return null
+        val lower = raw.lowercase()
+        if (userDictionary.containsKey(lower) || BASE_WORDS.contains(lower)) return null
+        val hit = BASE_WORDS.firstOrNull { abs(it.length - lower.length) <= 1 && isEditDistanceOne(lower, it) }
+            ?: return null
+        return matchCase(hit, raw.first().isUpperCase(), raw.length > 1 && raw.all { it.isUpperCase() })
     }
 
     /** Returns up to [limit] ranked suggestions for the current word prefix. */

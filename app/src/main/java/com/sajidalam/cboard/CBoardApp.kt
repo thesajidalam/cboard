@@ -5,9 +5,8 @@ import com.sajidalam.cboard.data.ClipboardDatabase
 import com.sajidalam.cboard.data.PrefsManager
 
 /**
- * Application entry point for CBoard — ColorOS Keyboard by @thesajidalam.
- * Performs lightweight startup initialization and honors optional 1–7 day
- * clipboard auto-clean retention rules.
+ * Application entry point for CBoard.
+ * Initializes local storage safely and enforces configured clipboard retention.
  */
 class CBoardApp : Application() {
 
@@ -22,11 +21,13 @@ class CBoardApp : Application() {
         prefs = PrefsManager(this)
         clipboardDb = ClipboardDatabase.getInstance(this, prefs)
 
-        if (prefs.autoCleanEnabled) {
-            clipboardDb.deleteOlderThanDays(
-                days = prefs.autoCleanDays.coerceIn(1, 7),
-                protectPinned = prefs.protectPinnedOnClear
-            )
+        try {
+            val days = prefs.retentionDays
+            if (days in 1..7) {
+                clipboardDb.deleteOlderThanDays(days = days, protectPinned = prefs.protectPinnedOnClear)
+            }
+        } catch (_: Throwable) {
+            // Do not crash IME startup if storage is temporarily unavailable
         }
     }
 }

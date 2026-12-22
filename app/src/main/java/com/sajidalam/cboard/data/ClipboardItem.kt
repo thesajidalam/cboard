@@ -1,7 +1,7 @@
 package com.sajidalam.cboard.data
 
 /**
- * Immutable snapshot of an unlimited clipboard entry.
+ * Immutable snapshot of a clipboard entry.
  */
 data class ClipboardItem(
     val id: Long,
@@ -9,12 +9,25 @@ data class ClipboardItem(
     val createdAt: Long,
     val updatedAt: Long,
     val pinned: Boolean,
-    val encrypted: Boolean
+    val encrypted: Boolean,
+    val useCount: Int = 0
+)
+
+data class SnippetItem(
+    val id: Long,
+    val shortcut: String,
+    val expansion: String
+)
+
+data class CalcHistoryItem(
+    val id: Long,
+    val expression: String,
+    val result: String,
+    val createdAt: Long
 )
 
 /**
- * Pure JVM helper for CBoard's 1–7 day selective clipboard retention rules.
- * Kept Android-free so every boundary case is directly unit-tested.
+ * Pure JVM helper for CBoard's retention rules (0 = Never, 1..7 days).
  */
 object ClipboardRetentionPolicy {
 
@@ -33,9 +46,9 @@ object ClipboardRetentionPolicy {
         protectPinned: Boolean,
         nowMillis: Long = System.currentTimeMillis()
     ): Boolean {
+        if (olderThanDays <= 0) return false
         if (protectPinned && item.pinned) return false
-        val cutoff = cutoffTimestamp(olderThanDays, nowMillis)
-        return item.createdAt <= cutoff
+        return item.createdAt <= cutoffTimestamp(olderThanDays, nowMillis)
     }
 
     fun filterEligibleForDeletion(
@@ -45,6 +58,12 @@ object ClipboardRetentionPolicy {
         nowMillis: Long = System.currentTimeMillis()
     ): List<ClipboardItem> =
         items.filter { isEligibleForDeletion(it, olderThanDays, protectPinned, nowMillis) }
+
+    fun labelForRetention(days: Int): String = when (days.coerceIn(0, MAX_DAYS)) {
+        0 -> "Never auto-delete"
+        1 -> "1 day"
+        else -> "$days days"
+    }
 
     fun formatRelativeAge(timestampMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
         val diff = (nowMillis - timestampMillis).coerceAtLeast(0L)
@@ -64,9 +83,7 @@ object ClipboardRetentionPolicy {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(text.toByteArray(Charsets.UTF_8))
         val sb = StringBuilder(digest.size * 2)
-        for (b in digest) {
-            sb.append(String.format("%02x", b))
-        }
+        for (b in digest) sb.append(String.format("%02x", b))
         return sb.toString()
     }
 }

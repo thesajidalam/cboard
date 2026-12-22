@@ -1,92 +1,90 @@
 <div align="center">
 
 <h1>CBoard</h1>
-<p><strong>ColorOS 17 Themed Offline Android Keyboard</strong></p>
-<p>Fast, clean, privacy-first keyboard with a built-in safe calculator, unlimited editable clipboard with 1-7 day selective cleanup, and automatic APK releases on every commit.</p>
+<p><strong>ColorOS Keyboard · Offline-First Android Input Method</strong></p>
+<p>A refined Android keyboard blending ColorOS 17 Luminous Glass surfaces, clean iOS-inspired key geometry, and Gboard-grade typing productivity — with zero internet permission.</p>
 
 <p>
   <a href="https://github.com/thesajidalam/cboard/actions/workflows/build-release.yml"><img src="https://github.com/thesajidalam/cboard/actions/workflows/build-release.yml/badge.svg" alt="Build & Release" /></a>
-  <a href="https://github.com/thesajidalam/cboard/releases/latest"><img src="https://img.shields.io/github/v/release/thesajidalam/cboard?label=Release&color=10D98D" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--35)-38BDF8" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Internet%20Permission-None-2DD4BF" alt="No Internet Permission" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0EA5E9" alt="MIT License" /></a>
+  <a href="https://github.com/thesajidalam/cboard/releases/latest"><img src="https://img.shields.io/github/v/release/thesajidalam/cboard?label=Release&color=6CA8FF" alt="Latest Release" /></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--35)-10B981" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Internet%20Permission-None-0EA5E9" alt="No Internet Permission" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8B5CF6" alt="MIT License" /></a>
 </p>
 
 <p>
   <a href="https://github.com/thesajidalam/cboard/releases/latest"><strong>Download Latest APK</strong></a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://t.me/coloroslab">ColorOS Lab</a> ·
   <a href="https://t.me/colorossystemupdates">ColorOS System Updates</a> ·
-  <a href="https://t.me/thesajidalam">Contact Developer</a>
+  <a href="https://t.me/thesajidalam">Contact</a>
 </p>
 
 </div>
 
 ---
 
-## Features
+## What's New in v1.1.0
 
-### ColorOS 17 Luminous Glass UI
-Five built-in themes switchable straight from the keyboard toolbar or Settings:
+See [CHANGELOG.md](CHANGELOG.md) for full details.
+- Complete **Liquid Glass** redesign with custom 24x24dp vector iconography (zero emoji UI placeholders).
+- **7 themes** including the live **Custom Theme Studio** (background, key, text, accent, transparency, corner radius, lighting intensity).
+- Native 4-tab companion app (**Home**, **Themes**, **Clipboard**, **Settings**) with real system IME status verification and embedded keyboard preview.
+- Multi-touch pointer tracking, cached shaders for smooth mid-range performance, landscape & tablet responsive geometry.
+- **Quick Snippets**, **Personal Dictionary** editor, **Emoji Favorites & Suggestions**, and persistent **Calculator History**.
+- Stability fixes: `directBootAware="false"` crash fix, safe popup lifecycle cleanup, dedicated clipboard edit flow, and batched `InputConnection` edits.
 
-| Theme | Style | Accent |
-|---|---|---|
-| **Luminous Obsidian** | Dark frosted glass (default) | Electric Aqua `#38BDF8` |
-| **Aqua Pearl** | Light frosted glass | Sky Azure `#0284C7` |
-| **Emerald Frost** | Deep jade glass | Radiant Emerald `#10D98D` |
-| **Sunset Titanium** | Warm graphite glass | Coral Amber `#FB923C` |
-| **OLED Pure Carbon** | True black battery saver | Iris Blue `#60A5FA` |
+---
 
-Frosted gradient keycaps, top-edge glass highlights, gradient action key, key preview popups, subtle number hints, key border toggle, and adjustable height (`80%` to `130%`).
+## Themes
+
+| Theme | Style |
+|---|---|
+| **ColorOS 17 Luminous Glass** | Liquid blue-violet glass with specular top rims & ambient refraction |
+| **iOS Minimal** | Clean light surfaces and crisp minimal typography |
+| **Midnight AMOLED** | True black `#000000` background with balanced dark keycaps |
+| **Ocean Glass** | Deep cerulean & cyan translucent surfaces |
+| **Frosted Glass** | Neutral slate frosted aesthetic |
+| **Minimal Light** | High-contrast daylight clarity |
+| **Custom Theme** | Full color, transparency, corner radius & lighting editor |
+
+---
+
+## Core Features
+
+### Typing & Languages
+- **Layouts**: QWERTY, AZERTY, QWERTZ, optional number row, Symbols 1/2, Numpad.
+- **Controls**: Multi-touch key registration, shift/caps lock, adaptive Enter icons (`Search`, `Send`, `Next`, `Go`, `Done`, `Return`), spacebar cursor trackpad, swipe-left backspace word deletion, long-press accent/symbol popups, glide typing trail.
+- **Intelligence (Offline)**: English + Hinglish suggestions, next-word predictions, edit-distance-1 autocorrect, personal dictionary, emoji suggestions, snippet shortcut chips.
+- **Comfort**: One-handed mode (left/right/off), adjustable height (`80–130%`), key text scaling (`85–125%`), haptic duration, sound feedback, long-press delay (`220–520ms`).
 
 ### Unlimited Clipboard Manager
-- **No artificial item limit**: backed by an indexed local SQLite database.
-- **Edit in place**: fix typos or tweak snippets directly inside the keyboard drawer or full-screen Clipboard Studio.
-- **Pin and search**: keep important text pinned at the top and search instantly.
-- **Clear old stuff only (1-7 days)**: pick `1d`, `2d`, `3d`, `4d`, `5d`, `6d`, or `7d`, preview the exact count to remove, and clear only unpinned older entries.
-- **Optional auto-clean**: off by default so history stays unlimited until you turn it on.
-- **AES-256-GCM encryption at rest**: optional hardware-backed Android Keystore encryption.
+- Local SQLite storage with no artificial item limit.
+- Optional **Android Keystore AES-256-GCM** encryption at rest.
+- Pin, edit (dedicated Studio editor), search, copy, delete, and **Recent / Frequent** sorting.
+- Configurable automatic retention: **Never auto-delete** or **1–7 days** (pinned items protected by default).
+- Manual selective cleanup (`1d–7d`) and confirmed **Clear All**.
+- Respects Android password fields and Android 13+ `EXTRA_IS_SENSITIVE` flags.
 
 ### Built-in Safe Calculator
-- Pure recursive-descent parser with no `eval()` or scripting engine.
-- Supports `+`, `-`, `×`, `÷`, `%` (including `200+10%` and `15% of 400`), `^`, `√`, `( )`, `π`, `e`, and memory (`MC`, `MR`, `M+`).
-- **Inline suggestion chip**: type math directly in any chat or note (e.g. `250*18`) and tap the `= 4500` chip to replace it.
-- Insert just the result, insert the full expression, or copy it to clipboard.
+- Pure recursive-descent mathematical expression parser (no `eval()` or scripting engine).
+- Supports `+`, `-`, `×`, `÷`, `%`, `^`, `√`, `( )`, `π`, `e`, memory (`MC`, `MR`, `M+`).
+- Persistent calculation history stored locally.
+- Inline live `= result` chip when typing math directly in any app.
 
-### Everyday Typing
-- **Layouts**: QWERTY, AZERTY, QWERTZ, optional dedicated number row, Symbols 1/2, and Numpad.
-- **Gestures**: spacebar cursor trackpad, swipe-left backspace word deletion, glide typing trail, and long-press accent/symbol popups.
-- **Smart strip**: offline English and Hinglish suggestions, next-word prediction, autocorrect, and quick paste chip after copying.
-- **Utilities**: inline Emoji & Kaomoji picker with recent history, Text Edit Pad (D-pad arrows, Select, Copy/Cut/Paste/Select All, Home/End), one-handed mode (left/right/full), Incognito mode, auto-caps, double-space period, haptics, sound toggle, and voice IME handoff.
+### Offline Core vs External Features
+- **100% Offline Core**: Typing, themes, suggestions, dictionary, snippets, clipboard, calculator, emoji & kaomoji.
+- **External Browser Handoff**: GIF search and Translation intentionally do **not** grant `INTERNET` permission to the keyboard; tapping them clearly offers to open your browser instead.
 
 ---
 
 ## Privacy & Security
 
-Read [SECURITY.md](SECURITY.md) for full details.
-
-- **Zero network access**: `AndroidManifest.xml` does **not** request `android.permission.INTERNET`.
-- **No cloud backup**: `android:allowBackup="false"` with explicit exclusions in `backup_rules.xml` and `data_extraction_rules.xml`.
-- **Password & OTP protection**: clipboard capture and dictionary learning pause automatically in password fields and Incognito mode.
-- **Android 13+ sensitive clips**: respects `EXTRA_IS_SENSITIVE`.
-- **Small release footprint**: R8 shrinks code and strips debug logs in release builds (~1.8 MB APK).
-
----
-
-## Download & Auto-Release
-
-Every commit pushed to `main` automatically runs unit tests, compiles both APKs, verifies checksums, and publishes an updated release to [Releases (Latest)](https://github.com/thesajidalam/cboard/releases/latest):
-
-- `CBoard-release.apk` (recommended, R8 optimized)
-- `CBoard-debug.apk` (for debugging/testing)
-- `SHA256SUMS.txt` (SHA-256 verification hashes)
-
-Pushing a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) also creates a permanent versioned release with release notes.
-
-### Quick Install
-1. Download `CBoard-release.apk` from [Latest Releases](https://github.com/thesajidalam/cboard/releases/latest).
-2. Install the APK on your Android 7.0+ device.
-3. Open **CBoard**, tap **Enable CBoard**, then **Select CBoard**.
-4. Test right inside the built-in sandbox on the home screen.
+See [SECURITY.md](SECURITY.md).
+- No `android.permission.INTERNET`.
+- Only `android.permission.VIBRATE` is requested.
+- `android:allowBackup="false"` with explicit cloud-backup exclusions.
+- No analytics, ads, tracking, or remote clipboard sync.
 
 ---
 
@@ -97,37 +95,22 @@ Requires **JDK 17+** (JDK 21 recommended) and **Android SDK (API 35)**.
 ```bash
 git clone https://github.com/thesajidalam/cboard.git
 cd cboard
-
-# Run unit tests
-./gradlew testDebugUnitTest
-
-# Build Debug & Release APKs
-./gradlew assembleDebug assembleRelease
+./gradlew testDebugUnitTest assembleDebug assembleRelease
 ```
 
-Optional signing secrets for GitHub Actions (Settings -> Secrets and variables -> Actions):
-- `KEYSTORE_BASE64` (base64-encoded `.jks` keystore)
-- `KEYSTORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
-
-If not set, CI safely builds using the standard debug signing configuration so every commit still produces an installable APK.
+Release process and optional GitHub Actions signing secrets are documented in [RELEASE.md](RELEASE.md).
 
 ---
 
-## Community & Developer
+## Developer & Community
 
-Connect, report bugs, request features, and follow updates:
-
-- **Developer**: Mohammad Sajid Alam ([@thesajidalam](https://github.com/thesajidalam))
+- **Designed & Developed by**: Sajid Alam ([@thesajidalam](https://github.com/thesajidalam))
 - **GitHub**: [github.com/thesajidalam](https://github.com/thesajidalam)
 - **Telegram (Personal)**: [t.me/thesajidalam](https://t.me/thesajidalam)
 - **Telegram (ColorOS Lab)**: [t.me/coloroslab](https://t.me/coloroslab)
 - **Telegram (ColorOS System Updates)**: [t.me/colorossystemupdates](https://t.me/colorossystemupdates)
 - **LinkedIn**: [linkedin.com/in/thesajidalam](https://linkedin.com/in/thesajidalam)
 
----
-
 ## License
 
-MIT License © 2026 [Mohammad Sajid Alam (@thesajidalam)](LICENSE).
+Released under the [MIT License](LICENSE).
