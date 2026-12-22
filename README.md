@@ -1,116 +1,161 @@
 <div align="center">
 
 <h1>CBoard</h1>
-<p><strong>ColorOS Keyboard · Offline-First Android Input Method</strong></p>
-<p>A refined Android keyboard blending ColorOS 17 Luminous Glass surfaces, clean iOS-inspired key geometry, and Gboard-grade typing productivity — with zero internet permission.</p>
+
+<p><strong>ColorOS Keyboard for Android</strong></p>
+<p>Fast, clean, privacy-first Android keyboard inspired by ColorOS 17 glass surfaces.<br/>Built-in calculator, unlimited editable clipboard, 7 themes, and zero internet permission.</p>
+
+<br/>
 
 <p>
-  <a href="https://github.com/thesajidalam/cboard/actions/workflows/build-release.yml"><img src="https://github.com/thesajidalam/cboard/actions/workflows/build-release.yml/badge.svg" alt="Build & Release" /></a>
-  <a href="https://github.com/thesajidalam/cboard/releases/latest"><img src="https://img.shields.io/github/v/release/thesajidalam/cboard?label=Release&color=6CA8FF" alt="Latest Release" /></a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024--35)-10B981" alt="Android 7.0+" />
-  <img src="https://img.shields.io/badge/Internet%20Permission-None-0EA5E9" alt="No Internet Permission" />
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8B5CF6" alt="MIT License" /></a>
+  <a href="https://github.com/thesajidalam/cboard/releases/latest"><img src="https://img.shields.io/badge/Download-v1.1.0_APK-4F8BFF?style=for-the-badge&logo=android&logoColor=white" alt="Download CBoard v1.1.0" /></a>
+  <a href="https://github.com/thesajidalam/cboard/actions/workflows/build-release.yml"><img src="https://img.shields.io/github/actions/workflow/status/thesajidalam/cboard/build-release.yml?branch=main&style=for-the-badge&label=Build" alt="Build Status" /></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-10B981?style=for-the-badge" alt="Android 7.0+" />
+  <img src="https://img.shields.io/badge/Network-Offline_Only-0EA5E9?style=for-the-badge" alt="Offline Only" />
 </p>
 
 <p>
-  <a href="https://github.com/thesajidalam/cboard/releases/latest"><strong>Download Latest APK</strong></a> ·
+  <a href="https://github.com/thesajidalam/cboard/releases">All Releases</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="SECURITY.md">Security</a> ·
   <a href="https://t.me/coloroslab">ColorOS Lab</a> ·
-  <a href="https://t.me/colorossystemupdates">ColorOS System Updates</a> ·
-  <a href="https://t.me/thesajidalam">Contact</a>
+  <a href="https://t.me/colorossystemupdates">System Updates</a> ·
+  <a href="https://github.com/thesajidalam">Developer</a>
 </p>
 
 </div>
 
 ---
 
-## What's New in v1.1.0
+## Overview
 
-See [CHANGELOG.md](CHANGELOG.md) for full details.
-- Complete **Liquid Glass** redesign with custom 24x24dp vector iconography (zero emoji UI placeholders).
-- **7 themes** including the live **Custom Theme Studio** (background, key, text, accent, transparency, corner radius, lighting intensity).
-- Native 4-tab companion app (**Home**, **Themes**, **Clipboard**, **Settings**) with real system IME status verification and embedded keyboard preview.
-- Multi-touch pointer tracking, cached shaders for smooth mid-range performance, landscape & tablet responsive geometry.
-- **Quick Snippets**, **Personal Dictionary** editor, **Emoji Favorites & Suggestions**, and persistent **Calculator History**.
-- Stability fixes: `directBootAware="false"` crash fix, safe popup lifecycle cleanup, dedicated clipboard edit flow, and batched `InputConnection` edits.
+CBoard started because most keyboards either track your typing or look cluttered. It ships as a lightweight offline APK (~1.8 MB release build) with custom vector icons, multi-layer translucent keycaps, reliable multi-touch typing, and everyday tools built right into the keyboard.
+
+**What changed in v1.1.0:**
+- Rebuilt keyboard renderer with layered glass lighting, specular top rims, subtle key bevels, and cached shaders for smoother scrolling and typing on mid-range phones.
+- Replaced emoji toolbar buttons with a consistent 24dp vector icon set across the entire app and keyboard.
+- Added 7 themes including a live **Custom Theme Studio** (background, key, text, accent, opacity, corner radius, and light intensity).
+- Redesigned the companion app into 4 native tabs (**Home**, **Themes**, **Clipboard**, **Settings**) with real Android IME state detection and an embedded keyboard preview.
+- Fixed locked-boot crash risk (`directBootAware="false"`), popup leaks across rotation/hide, and IME self-edit focus glitches.
+- Added multi-touch pointer handling, Quick Snippets, Personal Dictionary management, Emoji Favorites, word-to-emoji suggestions, and persistent Calculator History.
+
+Full notes live in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Themes
 
-| Theme | Style |
+Preview any theme live before applying it, or build your own in the Custom Theme Studio.
+
+| Theme | Look | Accent |
+|---|---|---|
+| **ColorOS 17 Luminous Glass** | Dark liquid glass with soft blue-violet lighting | `#6CA8FF` / `#A78BFA` |
+| **iOS Minimal** | Clean light surfaces with crisp spacing and typography | `#0A84FF` |
+| **Midnight AMOLED** | True `#000000` background with low-emission dark keys | `#60A5FA` |
+| **Ocean Glass** | Deep cerulean and cyan translucent glass | `#22D3EE` |
+| **Frosted Glass** | Soft neutral slate with subtle sheen | `#CBD5E1` |
+| **Minimal Light** | High-contrast white and grey for bright daylight | `#2563EB` |
+| **Custom Theme** | Pick your own colors, transparency, radius, and glow | Custom |
+
+---
+
+## Key Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Typing & Layout
+- QWERTY, AZERTY, and QWERTZ layouts
+- Optional dedicated number row and Symbols 1/2 + Numpad
+- True multi-touch key handling for fast two-thumb typing
+- Spacebar cursor trackpad and swipe-left word delete
+- Long-press accents, symbols, and adjustable hold delay
+- Glide typing trail and adaptive Enter action icons
+- One-handed mode (left / right / off), landscape & tablet scaling
+- Offline English + Hinglish suggestions, next-word predictions, autocorrect, and personal dictionary
+
+</td>
+<td width="50%" valign="top">
+
+### Productivity Tools
+- **Unlimited Clipboard** stored locally in SQLite with no item cap
+- Pin, edit in Clipboard Studio, search, copy, and sort by Recent or Frequent
+- Retention options: **Never auto-delete** or **1 to 7 days** (pinned items stay protected by default)
+- Manual cleanup by day window (`1d-7d`) and confirmed Clear All
+- **Built-in Safe Calculator** using a recursive-descent parser (no `eval()`), memory (`MC/MR/M+`), percentages, powers, roots, and saved history
+- Inline `= result` chip when typing math in any text field
+- Quick Snippets with shortcut expansion, Date/Time insert, Text Edit Pad, Emoji & Kaomoji browser with favorites
+
+</td>
+</tr>
+</table>
+
+---
+
+## Privacy & Permissions
+
+CBoard keeps everything on your device.
+
+| Area | Status |
 |---|---|
-| **ColorOS 17 Luminous Glass** | Liquid blue-violet glass with specular top rims & ambient refraction |
-| **iOS Minimal** | Clean light surfaces and crisp minimal typography |
-| **Midnight AMOLED** | True black `#000000` background with balanced dark keycaps |
-| **Ocean Glass** | Deep cerulean & cyan translucent surfaces |
-| **Frosted Glass** | Neutral slate frosted aesthetic |
-| **Minimal Light** | High-contrast daylight clarity |
-| **Custom Theme** | Full color, transparency, corner radius & lighting editor |
+| `INTERNET` permission | **Not requested** |
+| Permissions used | `VIBRATE` only (for optional haptics) |
+| Cloud backups | **Disabled** (`allowBackup="false"`) |
+| Clipboard encryption | Optional Android Keystore **AES-256-GCM** |
+| Password / OTP / Incognito | Capture and word learning pause automatically |
+| Android 13+ sensitive clips | `EXTRA_IS_SENSITIVE` entries are ignored |
+| Analytics & ads | **None** |
+
+> **Note on GIF & Translation:** Because the core APK has no `INTERNET` permission, tapping GIF or Translate in the toolbar honestly opens an offline notice and lets you launch them in your browser only if you choose.
+
+More details in [SECURITY.md](SECURITY.md).
 
 ---
 
-## Core Features
+## Install
 
-### Typing & Languages
-- **Layouts**: QWERTY, AZERTY, QWERTZ, optional number row, Symbols 1/2, Numpad.
-- **Controls**: Multi-touch key registration, shift/caps lock, adaptive Enter icons (`Search`, `Send`, `Next`, `Go`, `Done`, `Return`), spacebar cursor trackpad, swipe-left backspace word deletion, long-press accent/symbol popups, glide typing trail.
-- **Intelligence (Offline)**: English + Hinglish suggestions, next-word predictions, edit-distance-1 autocorrect, personal dictionary, emoji suggestions, snippet shortcut chips.
-- **Comfort**: One-handed mode (left/right/off), adjustable height (`80–130%`), key text scaling (`85–125%`), haptic duration, sound feedback, long-press delay (`220–520ms`).
+1. Grab `CBoard-release.apk` from [Releases](https://github.com/thesajidalam/cboard/releases).
+2. Install it on Android 7.0 or newer (API 24-35).
+3. Open **CBoard**, tap **Enable CBoard in Settings**, then **Select CBoard as Default**.
+4. Test typing, themes, clipboard, and inline math (`250*18`) right inside the Home screen.
 
-### Unlimited Clipboard Manager
-- Local SQLite storage with no artificial item limit.
-- Optional **Android Keystore AES-256-GCM** encryption at rest.
-- Pin, edit (dedicated Studio editor), search, copy, delete, and **Recent / Frequent** sorting.
-- Configurable automatic retention: **Never auto-delete** or **1–7 days** (pinned items protected by default).
-- Manual selective cleanup (`1d–7d`) and confirmed **Clear All**.
-- Respects Android password fields and Android 13+ `EXTRA_IS_SENSITIVE` flags.
-
-### Built-in Safe Calculator
-- Pure recursive-descent mathematical expression parser (no `eval()` or scripting engine).
-- Supports `+`, `-`, `×`, `÷`, `%`, `^`, `√`, `( )`, `π`, `e`, memory (`MC`, `MR`, `M+`).
-- Persistent calculation history stored locally.
-- Inline live `= result` chip when typing math directly in any app.
-
-### Offline Core vs External Features
-- **100% Offline Core**: Typing, themes, suggestions, dictionary, snippets, clipboard, calculator, emoji & kaomoji.
-- **External Browser Handoff**: GIF search and Translation intentionally do **not** grant `INTERNET` permission to the keyboard; tapping them clearly offers to open your browser instead.
+Optional: verify download integrity against `SHA256SUMS.txt` attached to every release.
 
 ---
 
-## Privacy & Security
+## Build Locally
 
-See [SECURITY.md](SECURITY.md).
-- No `android.permission.INTERNET`.
-- Only `android.permission.VIBRATE` is requested.
-- `android:allowBackup="false"` with explicit cloud-backup exclusions.
-- No analytics, ads, tracking, or remote clipboard sync.
-
----
-
-## Build from Source
-
-Requires **JDK 17+** (JDK 21 recommended) and **Android SDK (API 35)**.
+Requirements: **JDK 17+** (JDK 21 recommended) and **Android SDK (API 35)**.
 
 ```bash
 git clone https://github.com/thesajidalam/cboard.git
 cd cboard
-./gradlew testDebugUnitTest assembleDebug assembleRelease
+
+# Run unit tests and lint
+./gradlew testDebugUnitTest lintVitalRelease
+
+# Build Debug & Release APKs
+./gradlew assembleDebug assembleRelease
 ```
 
-Release process and optional GitHub Actions signing secrets are documented in [RELEASE.md](RELEASE.md).
+APKs are generated under `app/build/outputs/apk/{debug,release}/`.  
+See [RELEASE.md](RELEASE.md) for the GitHub Actions auto-release setup and optional signing secrets.
 
 ---
 
-## Developer & Community
+## Links & Community
 
-- **Designed & Developed by**: Sajid Alam ([@thesajidalam](https://github.com/thesajidalam))
-- **GitHub**: [github.com/thesajidalam](https://github.com/thesajidalam)
-- **Telegram (Personal)**: [t.me/thesajidalam](https://t.me/thesajidalam)
-- **Telegram (ColorOS Lab)**: [t.me/coloroslab](https://t.me/coloroslab)
-- **Telegram (ColorOS System Updates)**: [t.me/colorossystemupdates](https://t.me/colorossystemupdates)
-- **LinkedIn**: [linkedin.com/in/thesajidalam](https://linkedin.com/in/thesajidalam)
+Built and maintained by **Sajid Alam** (`@thesajidalam`).
+
+<p>
+  <a href="https://github.com/thesajidalam"><img src="https://img.shields.io/badge/GitHub-thesajidalam-181717?style=flat-square&logo=github" alt="GitHub" /></a>
+  <a href="https://t.me/thesajidalam"><img src="https://img.shields.io/badge/Telegram-@thesajidalam-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Personal" /></a>
+  <a href="https://t.me/coloroslab"><img src="https://img.shields.io/badge/Channel-@coloroslab-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="ColorOS Lab" /></a>
+  <a href="https://t.me/colorossystemupdates"><img src="https://img.shields.io/badge/Channel-@colorossystemupdates-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="ColorOS System Updates" /></a>
+  <a href="https://linkedin.com/in/thesajidalam"><img src="https://img.shields.io/badge/LinkedIn-Sajid_Alam-0A66C2?style=flat-square&logo=linkedin" alt="LinkedIn" /></a>
+</p>
 
 ## License
 
-Released under the [MIT License](LICENSE).
+MIT License © 2026 [Sajid Alam](LICENSE).
