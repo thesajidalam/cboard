@@ -1,0 +1,15 @@
+<resources>
+    <style name="Theme.CBoard" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/cboard_aqua</item>
+        <item name="colorOnPrimary">#04131E</item>
+        <item name="colorSecondary">@color/cboard_teal</item>
+        <item name="colorOnSecondary">#05201B</item>
+        <item name="android:windowBackground">@color/cboard_obsidian</item>
+        <item name="android:statusBarColor">@color/cboard_obsidian</item>
+        <item name="android:navigationBarColor">@color/cboard_obsidian</item>
+        <item name="colorSurface">@color/cboard_surface</item>
+        <item name="colorOnSurface">@color/cboard_text_primary</item>
+        <item name="android:textColorPrimary">@color/cboard_text_primary</item>
+        <item name="android:textColorSecondary">@color/cboard_text_secondary</item>
+    </style>
+</resources>

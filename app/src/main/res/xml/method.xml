@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.sajidalam.cboard.ui.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeExtraValue="layout=qwerty"
+        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="@string/subtype_en_us" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeExtraValue="layout=qwerty"
+        android:imeSubtypeLocale="en_GB"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="@string/subtype_en_gb" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeExtraValue="layout=qwerty_hi"
+        android:imeSubtypeLocale="en_IN"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="@string/subtype_en_in" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeExtraValue="layout=azerty"
+        android:imeSubtypeLocale="fr_FR"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="@string/subtype_azerty" />
+    <subtype
+        android:icon="@mipmap/ic_launcher"
+        android:imeSubtypeExtraValue="layout=qwertz"
+        android:imeSubtypeLocale="de_DE"
+        android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
+        android:label="@string/subtype_qwertz" />
+</input-method>

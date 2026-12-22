@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">CBoard</string>
+    <string name="ime_name">CBoard (ColorOS Keyboard)</string>
+    <string name="title_clipboard_manager">Unlimited Clipboard</string>
+    <string name="subtype_en_us">English (US) · QWERTY</string>
+    <string name="subtype_en_gb">English (UK) · QWERTY</string>
+    <string name="subtype_en_in">English (India) · Hinglish</string>
+    <string name="subtype_azerty">French · AZERTY</string>
+    <string name="subtype_qwertz">German · QWERTZ</string>
+    <string name="author_handle">\@thesajidalam</string>
+    <string name="github_url">https://github.com/thesajidalam</string>
+    <string name="repo_url">https://github.com/thesajidalam/cboard</string>
+    <string name="releases_url">https://github.com/thesajidalam/cboard/releases/latest</string>
+    <string name="telegram_url">https://t.me/thesajidalam</string>
+    <string name="coloroslab_url">https://t.me/coloroslab</string>
+    <string name="colorossystemupdates_url">https://t.me/colorossystemupdates</string>
+    <string name="linkedin_url">https://linkedin.com/in/thesajidalam</string>
+</resources>
