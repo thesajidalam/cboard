@@ -134,6 +134,10 @@ class ColorOsKeyboardView @JvmOverloads constructor(
     private var previewPopup: PopupWindow? = null
     private var previewTextView: TextView? = null
 
+    private var springKey: KeyboardLayouts.KeyDef? = null
+    private var springStartMs = 0L
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255) }
+
     private val backspaceRepeatRunnable = object : Runnable {
         override fun run() {
             val k = activeKey
@@ -348,15 +352,22 @@ class ColorOsKeyboardView @JvmOverloads constructor(
 
         for ((key, rect) in keyRects) {
             val isPressed = activeKey === key
-            val pressScale = if (isPressed && animationsEnabled) 1.0f * density else 0f
+            var scale = if (isPressed && animationsEnabled) 0.93f else 1f
+            if (!isPressed && animationsEnabled && springKey === key) {
+                // Damped spring: overshoots slightly, then settles
+                val t = (System.currentTimeMillis() - springStartMs).toFloat()
+                if (t < 260f) {
+                    scale = 1f - 0.07f * kotlin.math.exp(-t / 70f) * kotlin.math.cos(t / 30f)
+                    postInvalidateOnAnimation()
+                } else {
+                    springKey = null
+                }
+            }
             val yShift = if (isPressed) 0.9f * density else 0f
 
-            drawRect.set(
-                rect.left + pressScale,
-                rect.top + pressScale + yShift,
-                rect.right - pressScale,
-                rect.bottom - pressScale + yShift
-            )
+            drawRect.set(rect.left, rect.top + yShift, rect.right, rect.bottom + yShift)
+            canvas.save()
+            canvas.scale(scale, scale, drawRect.centerX(), drawRect.centerY())
 
             // Soft elevation shadow beneath keycap
             if (!isPressed && Color.alpha(theme.keyShadow) > 0) {
@@ -459,6 +470,10 @@ class ColorOsKeyboardView @JvmOverloads constructor(
                 hintPaint.color = CBoardTheme.withAlpha(theme.textSecondary, 0.72f)
                 canvas.drawText(key.hint, drawRect.right - 4.5f * density, drawRect.top + 10.5f * density, hintPaint)
             }
+
+            rimPaint.strokeWidth = density
+            canvas.drawLine(drawRect.left + radius, drawRect.top + density, drawRect.right - radius, drawRect.top + density, rimPaint)
+            canvas.restore()
         }
 
         // Smooth glide ribbon trail
@@ -698,6 +713,8 @@ class ColorOsKeyboardView @JvmOverloads constructor(
             }
         }
         startReleaseFade()
+        springKey = activeKey
+        springStartMs = System.currentTimeMillis()
         isSpaceDragging = false
         isBackspaceSwiping = false
         isGliding = false
