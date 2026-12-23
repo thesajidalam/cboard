@@ -134,6 +134,7 @@ class ColorOsKeyboardView @JvmOverloads constructor(
     private var previewPopup: PopupWindow? = null
     private var previewTextView: TextView? = null
 
+    var glassActive = false
     private var springKey: KeyboardLayouts.KeyDef? = null
     private var springStartMs = 0L
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255) }
@@ -322,6 +323,7 @@ class ColorOsKeyboardView @JvmOverloads constructor(
 
         // 1. Multi-layer liquid-glass backdrop
         bgPaint.shader = cachedBgShader
+        bgPaint.alpha = if (glassActive) 0xB8 else 255
         canvas.drawRect(0f, 0f, w, h, bgPaint)
 
         if (theme.lightIntensity > 0.02f) {

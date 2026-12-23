@@ -117,6 +117,24 @@ class CBoardService : InputMethodService(), ColorOsKeyboardView.Listener {
         super.onDestroy()
     }
 
+    private var glassActive = false
+
+    private fun surface(color: Int): Int =
+        if (glassActive) (color and 0x00FFFFFF) or (0xB8 shl 24) else color
+
+    /** Blurs whatever sits behind the keyboard; stays opaque where the system can't. */
+    private fun applyWindowBlur() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        val w = window?.window ?: return
+        val wm = getSystemService(android.view.WindowManager::class.java)
+        glassActive = wm?.isCrossWindowBlurEnabled == true
+        if (glassActive) {
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+        }
+        w.setBackgroundBlurRadius(if (glassActive) (24 * resources.displayMetrics.density).toInt() else 0)
+        keyboardView.glassActive = glassActive
+    }
+
     override fun onCreateInputView(): View {
         theme = CBoardTheme.active(prefs)
 
@@ -126,7 +144,7 @@ class CBoardService : InputMethodService(), ColorOsKeyboardView.Listener {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            setBackgroundColor(theme.bgTop)
+            setBackgroundColor(surface(theme.bgTop))
         }
 
         toolbarRow = LinearLayout(this).apply {
@@ -203,7 +221,8 @@ class CBoardService : InputMethodService(), ColorOsKeyboardView.Listener {
 
         currentEnterAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         updateAutoCapShift()
-        rootContainer.setBackgroundColor(theme.bgTop)
+        applyWindowBlur()
+        rootContainer.setBackgroundColor(surface(theme.bgTop))
         rebuildToolbar()
         refreshKeyboard()
         refreshSuggestions()
@@ -444,7 +463,7 @@ class CBoardService : InputMethodService(), ColorOsKeyboardView.Listener {
     private fun refreshSuggestions() {
         if (!::suggestionStrip.isInitialized) return
         suggestionStrip.removeAllViews()
-        suggestionStrip.setBackgroundColor(theme.bgTop)
+        suggestionStrip.setBackgroundColor(surface(theme.bgTop))
 
         if (isPasswordField || !prefs.showSuggestions) {
             suggestionStrip.addView(TextView(this).apply {
@@ -1428,7 +1447,7 @@ class CBoardService : InputMethodService(), ColorOsKeyboardView.Listener {
         val idx = (all.indexOfFirst { it.id == theme.id } + 1) % all.size
         theme = all[idx]
         prefs.themeId = theme.id
-        rootContainer.setBackgroundColor(theme.bgTop)
+        rootContainer.setBackgroundColor(surface(theme.bgTop))
         rebuildToolbar()
         refreshKeyboard()
         refreshSuggestions()
@@ -1525,7 +1544,7 @@ class CBoardService : InputMethodService(), ColorOsKeyboardView.Listener {
 
     private fun drawerRoot(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(theme.bgBottom)
+        setBackgroundColor(surface(theme.bgBottom))
         setPadding(dp(8), dp(6), dp(8), dp(6))
     }
 
